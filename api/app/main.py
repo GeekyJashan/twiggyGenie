@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 from app.config import settings
 from app.mcp_auth import BearerAuthMiddleware
 from app.mcp_server import server as mcp_server
+from mcp.server.transport_security import TransportSecuritySettings
 from app.policy import PolicyViolation
 from app.routers import auth, cart, catalog, evaluation, genie, orders
 
@@ -27,6 +28,13 @@ mcp_app = mcp_server.streamable_http_app(
     streamable_http_path="/",
     stateless_http=True,
     json_response=True,
+    # The SDK's DNS-rebinding protection allows only localhost by default, so
+    # a deployed server answers 421 to its own hostname. Protection stays on;
+    # we declare the hosts and origins we actually serve.
+    transport_security=TransportSecuritySettings(
+        allowed_hosts=settings.mcp_allowed_host_list,
+        allowed_origins=settings.mcp_allowed_origin_list,
+    ),
 )
 
 

@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     # --- server ---------------------------------------------------------
     public_base_url: str = "http://localhost:8000"
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
+    #: Extra Host header values the MCP transport should accept, comma
+    #: separated. public_base_url's host is always allowed, so this is only
+    #: needed for additional domains (a custom domain, say).
+    mcp_allowed_hosts: str = ""
 
     # --- agent ----------------------------------------------------------
     anthropic_api_key: str = ""
@@ -48,6 +52,56 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def mcp_allowed_host_list(self) -> list[str]:
+        """Host header values the MCP transport accepts.
+
+        The SDK runs DNS-rebinding protection on the transport and defaults to
+        localhost only, so a deployed server must declare its own hostname or
+        every request comes back 421. Protection stays on - we list the hosts
+        we actually answer to rather than turning the check off.
+        """
+        from urllib.parse import urlparse
+
+        hosts: list[str] = []
+
+        def add(value: str) -> None:
+            value = value.strip().lower()
+            if value and value not in hosts:
+                hosts.append(value)
+
+        for origin in (self.public_base_url, *self.cors_origin_list):
+            parsed = urlparse(origin if "//" in origin else f"//{origin}")
+            if parsed.hostname:
+                add(parsed.hostname)
+                add(f"{parsed.hostname}:*")
+
+        for extra in self.mcp_allowed_hosts.split(","):
+            if extra.strip():
+                add(extra)
+                if ":" not in extra:
+                    add(f"{extra.strip()}:*")
+
+        for local in ("localhost", "127.0.0.1", "0.0.0.0", "[::1]"):
+            add(local)
+            add(f"{local}:*")
+        return hosts
+
+    @property
+    def mcp_allowed_origin_list(self) -> list[str]:
+        """Origin header values the MCP transport accepts.
+
+        Browser-based clients send Origin; the SDK rejects an unlisted one.
+        """
+        origins = list(self.cors_origin_list)
+        if self.public_base_url not in origins:
+            origins.append(self.public_base_url)
+        for local in ("http://localhost:5173", "http://localhost:3000",
+                      "http://127.0.0.1:5173"):
+            if local not in origins:
+                origins.append(local)
+        return origins
 
 
 @lru_cache

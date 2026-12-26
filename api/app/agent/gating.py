@@ -266,3 +266,43 @@ def stated_budget(text: str) -> int | None:
             if value >= _MIN_PLAUSIBLE_BUDGET:
                 return value
     return None
+
+
+# --------------------------------------------------------------------------
+# "Swap that for X" - replacement the user asked for in words
+# --------------------------------------------------------------------------
+
+#: Explicit replace verbs only. "I'd rather have a dosa" is a preference;
+#: "swap that for a dosa" is an instruction, and only the second one is
+#: consent to lose what is in the cart.
+_REPLACEMENT_PATTERNS = (
+    re.compile(r"\bswap\s+(?:that|it|this|the\s+\w+)\s+(?:for|with)\b", re.I),
+    re.compile(r"\breplace\s+(?:that|it|this|the\s+\w+)\s+with\b", re.I),
+    re.compile(r"\bchange\s+(?:that|it|this)\s+to\b", re.I),
+    re.compile(r"\b(?:get|make)\s+(?:me\s+)?(?:it\s+)?.{1,40}\s+instead\b", re.I),
+    re.compile(r"\bstart\s+(?:over|fresh)\s+with\b", re.I),
+    re.compile(r"\b(?:scrap|drop|cancel)\s+(?:that|it|this)\b.{0,30}\b(?:and|get|add|order)\b", re.I),
+)
+
+
+def states_cart_replacement(text: str) -> bool:
+    """Did the user ask, in words, to replace what is in the cart?
+
+    Clearing a cart needs the user's consent (``policy/discard.py``). Usually
+    that means asking. But "swap that for the Pani Puri" *is* the asking -
+    the user named the thing to remove and the thing to put in its place, and
+    coming back with "shall I drop the dosa?" makes them say the same thing
+    twice. The swap chips in the web app send exactly this sentence, so
+    treating it as a question turned a one-click affordance into a dead end.
+
+    Read in code, from the user's own words, for the same reason the budget
+    cap is: a model deciding for itself when consent exists is precisely the
+    failure this guardrail was built to stop.
+
+    Deliberately narrow. It only recognises an explicit replace instruction,
+    and the caller must still check that "that" is unambiguous - see
+    ``_call_tool``, which requires a single-item cart before acting on it.
+    """
+    if not text:
+        return False
+    return any(pattern.search(text) for pattern in _REPLACEMENT_PATTERNS)

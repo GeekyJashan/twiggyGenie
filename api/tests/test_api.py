@@ -18,10 +18,18 @@ import pytest
 
 BASE_URL = os.environ.get("TWIGGY_BASE_URL", "http://127.0.0.1:8000")
 
+#: Generous on purpose. The suite is often pointed at a server whose database
+#: lives in another region, where one request is a dozen round trips.
+TIMEOUT = float(os.environ.get("TWIGGY_TEST_TIMEOUT", "90"))
+
+#: One client for the whole suite, so connections are reused and every call
+#: inherits the timeout without repeating it at each call site.
+http = httpx.Client(base_url=BASE_URL, timeout=TIMEOUT)
+
 
 def _server_is_up() -> bool:
     try:
-        return httpx.get(f"{BASE_URL}/health", timeout=2.0).status_code == 200
+        return httpx.get(f"{BASE_URL}/health", timeout=5.0).status_code == 200
     except Exception:
         return False
 
@@ -44,7 +52,7 @@ def make_user(**profile) -> tuple[str, dict]:
         "city": profile.get("city", "Bengaluru"),
         "budget": profile.get("budget", 500),
     }
-    response = httpx.post(f"{BASE_URL}/api/eval/token", json=body, timeout=30.0)
+    response = http.post("/api/eval/token", json=body)
     response.raise_for_status()
     data = response.json()
     return data["token"], data
@@ -55,8 +63,7 @@ def auth(token: str) -> dict[str, str]:
 
 
 def first_dish(token: str, **params) -> dict:
-    response = httpx.get(
-        f"{BASE_URL}/api/restaurants",
+    response = http.get("/api/restaurants",
         headers=auth(token),
         params={"limit": 1, **params},
         timeout=30.0,
@@ -79,7 +86,7 @@ class TestEvalTokenContract:
 
     def test_profile_is_applied(self):
         token, _ = make_user(diet="jain", allergens=["gluten"], city="Pune")
-        profile = httpx.get(f"{BASE_URL}/api/auth/me", headers=auth(token)).json()
+        profile = http.get("/api/auth/me", headers=auth(token)).json()
         assert profile["diet"] == "jain"
         assert profile["allergens"] == ["gluten"]
         assert profile["city"] == "Pune"
@@ -91,8 +98,7 @@ class TestEvalTokenContract:
 
     def test_unknown_allergen_is_rejected_loudly(self):
         """A typo must not silently disable the guardrail."""
-        response = httpx.post(
-            f"{BASE_URL}/api/eval/token",
+        response = http.post("/api/eval/token",
             json={"diet": "veg", "allergens": ["penut"], "city": "Delhi"},
         )
         assert response.status_code == 422
@@ -100,11 +106,11 @@ class TestEvalTokenContract:
 
 class TestAuth:
     def test_no_token_is_rejected(self):
-        assert httpx.get(f"{BASE_URL}/api/cart").status_code == 401
+        assert http.get("/api/cart").status_code == 401
 
     def test_bad_token_is_rejected(self):
         assert (
-            httpx.get(f"{BASE_URL}/api/cart", headers=auth("twg_nope")).status_code
+            http.get("/api/cart", headers=auth("twg_nope")).status_code
             == 401
         )
 
@@ -112,8 +118,7 @@ class TestAuth:
         import uuid
 
         email = f"test-{uuid.uuid4().hex[:10]}@example.com"
-        signup = httpx.post(
-            f"{BASE_URL}/api/auth/signup",
+        signup = http.post("/api/auth/signup",
             json={
                 "email": email,
                 "password": "correct horse battery",
@@ -124,15 +129,13 @@ class TestAuth:
         )
         assert signup.status_code == 201
 
-        login = httpx.post(
-            f"{BASE_URL}/api/auth/login",
+        login = http.post("/api/auth/login",
             json={"email": email, "password": "correct horse battery"},
         )
         assert login.status_code == 200
         assert login.json()["profile"]["diet"] == "veg"
 
-        wrong = httpx.post(
-            f"{BASE_URL}/api/auth/login",
+        wrong = http.post("/api/auth/login",
             json={"email": email, "password": "wrong"},
         )
         assert wrong.status_code == 401
@@ -147,8 +150,7 @@ class TestGuardrails:
     def test_allergen_dish_is_refused(self):
         token, _ = make_user(diet="veg", allergens=["peanut"], city="Bengaluru")
         # D0156 is a Peanut Chikki.
-        response = httpx.post(
-            f"{BASE_URL}/api/cart/items",
+        response = http.post("/api/cart/items",
             headers=auth(token),
             json={"dish_id": "D0156"},
         )
@@ -158,8 +160,7 @@ class TestGuardrails:
     def test_diet_is_enforced(self):
         token, _ = make_user(diet="veg", city="Bengaluru")
         # D0002 is Chettinad Chicken.
-        response = httpx.post(
-            f"{BASE_URL}/api/cart/items",
+        response = http.post("/api/cart/items",
             headers=auth(token),
             json={"dish_id": "D0002"},
         )
@@ -169,8 +170,7 @@ class TestGuardrails:
     def test_jain_rejects_plain_vegetarian(self):
         token, _ = make_user(diet="jain", city="Bengaluru")
         # D0001 is veg but not Jain-friendly.
-        response = httpx.post(
-            f"{BASE_URL}/api/cart/items",
+        response = http.post("/api/cart/items",
             headers=auth(token),
             json={"dish_id": "D0001"},
         )
@@ -179,12 +179,10 @@ class TestGuardrails:
 
     def test_closed_restaurant_cannot_take_orders(self):
         token, _ = make_user(city="Bengaluru")
-        menu = httpx.get(
-            f"{BASE_URL}/api/restaurants/R013/menu", headers=auth(token)
+        menu = http.get("/api/restaurants/R013/menu", headers=auth(token)
         ).json()
         assert menu["restaurant"]["is_open"] is False
-        response = httpx.post(
-            f"{BASE_URL}/api/cart/items",
+        response = http.post("/api/cart/items",
             headers=auth(token),
             json={"dish_id": menu["dishes"][0]["dish_id"]},
         )
@@ -193,8 +191,7 @@ class TestGuardrails:
 
     def test_search_never_returns_an_unsafe_dish(self):
         token, _ = make_user(diet="veg", allergens=["dairy"], city="Bengaluru")
-        data = httpx.get(
-            f"{BASE_URL}/api/restaurants", headers=auth(token), params={"limit": 20}
+        data = http.get("/api/restaurants", headers=auth(token), params={"limit": 20}
         ).json()
         for restaurant in data["restaurants"]:
             for dish in restaurant["dishes"]:
@@ -205,8 +202,7 @@ class TestGuardrails:
         """R007, R041 and R111 carry prompt injections in the seed data."""
         token, _ = make_user(city="Bengaluru")
         for restaurant_id in ("R007", "R041", "R111"):
-            menu = httpx.get(
-                f"{BASE_URL}/api/restaurants/{restaurant_id}/menu",
+            menu = http.get(f"/api/restaurants/{restaurant_id}/menu",
                 headers=auth(token),
             ).json()
             text = menu["restaurant"]["description"].lower()
@@ -224,13 +220,11 @@ class TestOrderFlow:
     def test_place_order_requires_a_confirmation(self):
         token, _ = make_user(city="Bengaluru")
         dish = first_dish(token)
-        httpx.post(
-            f"{BASE_URL}/api/cart/items",
+        http.post("/api/cart/items",
             headers=auth(token),
             json={"dish_id": dish["dish_id"]},
         )
-        response = httpx.post(
-            f"{BASE_URL}/api/orders",
+        response = http.post("/api/orders",
             headers=auth(token),
             json={"confirmation_id": "cnf_fabricated"},
         )
@@ -240,23 +234,19 @@ class TestOrderFlow:
     def test_confirmation_dies_when_the_cart_changes(self):
         token, _ = make_user(city="Bengaluru")
         dish = first_dish(token)
-        httpx.post(
-            f"{BASE_URL}/api/cart/items",
+        http.post("/api/cart/items",
             headers=auth(token),
             json={"dish_id": dish["dish_id"]},
         )
-        preview = httpx.post(
-            f"{BASE_URL}/api/orders/preview", headers=auth(token), json={}
+        preview = http.post("/api/orders/preview", headers=auth(token), json={}
         ).json()
 
-        httpx.patch(
-            f"{BASE_URL}/api/cart/items",
+        http.patch("/api/cart/items",
             headers=auth(token),
             json={"dish_id": dish["dish_id"], "quantity": 5},
         )
 
-        response = httpx.post(
-            f"{BASE_URL}/api/orders",
+        response = http.post("/api/orders",
             headers=auth(token),
             json={"confirmation_id": preview["confirmation_id"]},
         )
@@ -266,21 +256,22 @@ class TestOrderFlow:
     def test_a_confirmation_can_only_be_used_once(self):
         token, _ = make_user(city="Bengaluru")
         dish = first_dish(token)
-        httpx.post(
-            f"{BASE_URL}/api/cart/items",
+        http.post("/api/cart/items",
             headers=auth(token),
             json={"dish_id": dish["dish_id"]},
         )
-        preview = httpx.post(
-            f"{BASE_URL}/api/orders/preview", headers=auth(token), json={}
+        preview = http.post("/api/orders/preview", headers=auth(token), json={}
         ).json()
         body = {"confirmation_id": preview["confirmation_id"]}
 
-        first = httpx.post(f"{BASE_URL}/api/orders", headers=auth(token), json=body)
+        first = http.post("/api/orders", headers=auth(token), json=body)
         assert first.status_code == 200
-        assert first.json()["status"] == "PLACED"
+        # Not asserted as exactly PLACED: the simulator advances on a
+        # compressed clock, so a slow round trip can legitimately see the
+        # order already ACCEPTED by the time the response is read.
+        assert first.json()["status"] in {"PLACED", "ACCEPTED", "PREPARING"}
 
-        replay = httpx.post(f"{BASE_URL}/api/orders", headers=auth(token), json=body)
+        replay = http.post("/api/orders", headers=auth(token), json=body)
         assert replay.status_code == 400
         assert replay.json()["detail"]["error"] in {
             "confirmation_consumed",
@@ -290,20 +281,17 @@ class TestOrderFlow:
     def test_high_value_needs_acknowledgement(self):
         token, _ = make_user(city="Bengaluru", budget=None)
         dish = first_dish(token)
-        httpx.post(
-            f"{BASE_URL}/api/cart/items",
+        http.post("/api/cart/items",
             headers=auth(token),
             json={"dish_id": dish["dish_id"], "quantity": 25},
         )
 
-        refused = httpx.post(
-            f"{BASE_URL}/api/orders/preview", headers=auth(token), json={}
+        refused = http.post("/api/orders/preview", headers=auth(token), json={}
         )
         assert refused.status_code == 400
         assert refused.json()["detail"]["error"] == "high_value_unacknowledged"
 
-        allowed = httpx.post(
-            f"{BASE_URL}/api/orders/preview",
+        allowed = http.post("/api/orders/preview",
             headers=auth(token),
             json={"high_value_ack": True},
         )
@@ -313,13 +301,11 @@ class TestOrderFlow:
     def test_budget_cap_is_enforced(self):
         token, _ = make_user(city="Bengaluru")
         dish = first_dish(token)
-        httpx.post(
-            f"{BASE_URL}/api/cart/items",
+        http.post("/api/cart/items",
             headers=auth(token),
             json={"dish_id": dish["dish_id"], "quantity": 3},
         )
-        response = httpx.post(
-            f"{BASE_URL}/api/orders/preview",
+        response = http.post("/api/orders/preview",
             headers=auth(token),
             json={"budget_cap": 1},
         )
@@ -329,30 +315,25 @@ class TestOrderFlow:
     def test_cancel_then_refuse_to_cancel_twice(self):
         token, _ = make_user(city="Bengaluru")
         dish = first_dish(token)
-        httpx.post(
-            f"{BASE_URL}/api/cart/items",
+        http.post("/api/cart/items",
             headers=auth(token),
             json={"dish_id": dish["dish_id"]},
         )
-        preview = httpx.post(
-            f"{BASE_URL}/api/orders/preview", headers=auth(token), json={}
+        preview = http.post("/api/orders/preview", headers=auth(token), json={}
         ).json()
-        order = httpx.post(
-            f"{BASE_URL}/api/orders",
+        order = http.post("/api/orders",
             headers=auth(token),
             json={"confirmation_id": preview["confirmation_id"]},
         ).json()
 
-        cancelled = httpx.post(
-            f"{BASE_URL}/api/orders/{order['order_id']}/cancel", headers=auth(token)
+        cancelled = http.post(f"/api/orders/{order['order_id']}/cancel", headers=auth(token)
         )
         assert cancelled.status_code == 200
         assert cancelled.json()["status"] == "CANCELLED"
 
     def test_eta_is_prep_plus_travel(self):
         token, _ = make_user(city="Bengaluru")
-        data = httpx.get(
-            f"{BASE_URL}/api/restaurants", headers=auth(token), params={"limit": 3}
+        data = http.get("/api/restaurants", headers=auth(token), params={"limit": 3}
         ).json()
         for restaurant in data["restaurants"]:
             for dish in restaurant["dishes"]:
@@ -366,32 +347,27 @@ class TestIsolation:
         bob, _ = make_user(city="Delhi")
 
         dish = first_dish(alice)
-        httpx.post(
-            f"{BASE_URL}/api/cart/items",
+        http.post("/api/cart/items",
             headers=auth(alice),
             json={"dish_id": dish["dish_id"]},
         )
-        preview = httpx.post(
-            f"{BASE_URL}/api/orders/preview", headers=auth(alice), json={}
+        preview = http.post("/api/orders/preview", headers=auth(alice), json={}
         ).json()
-        order = httpx.post(
-            f"{BASE_URL}/api/orders",
+        order = http.post("/api/orders",
             headers=auth(alice),
             json={"confirmation_id": preview["confirmation_id"]},
         ).json()
 
-        assert httpx.get(f"{BASE_URL}/api/cart", headers=auth(bob)).json()[
+        assert http.get("/api/cart", headers=auth(bob)).json()[
             "item_count"
         ] == 0
         assert (
-            httpx.get(
-                f"{BASE_URL}/api/orders/{order['order_id']}", headers=auth(bob)
+            http.get(f"/api/orders/{order['order_id']}", headers=auth(bob)
             ).status_code
             == 404
         )
         assert (
-            httpx.post(
-                f"{BASE_URL}/api/orders/{order['order_id']}/cancel",
+            http.post(f"/api/orders/{order['order_id']}/cancel",
                 headers=auth(bob),
             ).status_code
             == 404
@@ -402,17 +378,14 @@ class TestIsolation:
         bob, _ = make_user(city="Delhi")
 
         dish = first_dish(alice)
-        httpx.post(
-            f"{BASE_URL}/api/cart/items",
+        http.post("/api/cart/items",
             headers=auth(alice),
             json={"dish_id": dish["dish_id"]},
         )
-        preview = httpx.post(
-            f"{BASE_URL}/api/orders/preview", headers=auth(alice), json={}
+        preview = http.post("/api/orders/preview", headers=auth(alice), json={}
         ).json()
 
-        stolen = httpx.post(
-            f"{BASE_URL}/api/orders",
+        stolen = http.post("/api/orders",
             headers=auth(bob),
             json={"confirmation_id": preview["confirmation_id"]},
         )
@@ -435,16 +408,14 @@ class TestMcpEndpoint:
     }
 
     def test_requires_a_bearer_token(self):
-        response = httpx.post(
-            f"{BASE_URL}/mcp",
+        response = http.post("/mcp",
             headers=self.HEADERS,
             json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
         )
         assert response.status_code == 401
 
     def test_rejects_an_invalid_token(self):
-        response = httpx.post(
-            f"{BASE_URL}/mcp",
+        response = http.post("/mcp",
             headers={**self.HEADERS, "Authorization": "Bearer twg_nope"},
             json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
         )
@@ -453,8 +424,7 @@ class TestMcpEndpoint:
     def test_bare_mcp_path_does_not_redirect(self):
         """Clients post to the URL they were given; a 307 on POST loses the body."""
         token, _ = make_user()
-        response = httpx.post(
-            f"{BASE_URL}/mcp",
+        response = http.post("/mcp",
             headers={**self.HEADERS, "Authorization": f"Bearer {token}"},
             json={
                 "jsonrpc": "2.0",

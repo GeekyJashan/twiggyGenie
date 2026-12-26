@@ -98,21 +98,20 @@ async def _assert_cart_still_legal(
 
     profile = UserProfile.from_model(user)
     for line in view.lines:
-        facts = DishFacts(
-            id=line.dish_id,
-            name=line.name,
-            veg_type=line.veg_type,
-            jain_friendly=False,  # irrelevant unless diet == jain; refetched below
-            allergens=frozenset(line.allergens),
-            price=line.unit_price,
-        )
-        if profile.diet == "jain":
-            from app.models import Dish
-
-            dish = await session.get(Dish, line.dish_id)
-            if dish is not None:
-                facts = DishFacts.from_model(dish)
-        check_dish(profile, facts).raise_if_blocked()
+        # Every field the policy engine needs is already on the line, so this
+        # loop costs no further round trips.
+        check_dish(
+            profile,
+            DishFacts(
+                id=line.dish_id,
+                name=line.name,
+                veg_type=line.veg_type,
+                jain_friendly=line.jain_friendly,
+                allergens=frozenset(line.allergens),
+                price=line.unit_price,
+                prep_minutes=line.prep_minutes,
+            ),
+        ).raise_if_blocked()
 
     return restaurant
 
@@ -232,6 +231,7 @@ async def place(
         cart.status = CartStatus.ORDERED.value
 
     await session.flush()
+    order.restaurant = restaurant
     return order
 
 
@@ -251,11 +251,22 @@ async def get_for_user(session: AsyncSession, user_id: str, order_id: str) -> Or
     return order
 
 
-async def track(session: AsyncSession, user_id: str, order_id: str) -> dict:
-    order = await get_for_user(session, user_id, order_id)
+async def track(
+    session: AsyncSession,
+    user_id: str,
+    order_id: str,
+    *,
+    order: Order | None = None,
+    restaurant: Restaurant | None = None,
+) -> dict:
+    """Status and timeline. Callers that already hold the order (place, cancel)
+    pass it in rather than paying for another read."""
+    if order is None:
+        order = await get_for_user(session, user_id, order_id)
     await advance(session, order)
 
-    restaurant = await session.get(Restaurant, order.restaurant_id)
+    if restaurant is None:
+        restaurant = await session.get(Restaurant, order.restaurant_id)
     return {
         "order_id": order.id,
         "status": order.status,
@@ -322,10 +333,30 @@ async def list_for_user(
     stmt = (
         select(Order)
         .where(Order.user_id == user_id)
+        .options(selectinload(Order.items), selectinload(Order.events))
         .order_by(Order.placed_at.desc())
         .limit(limit)
     )
     return list((await session.scalars(stmt)).all())
+
+
+async def history(session: AsyncSession, user_id: str, *, limit: int = 10) -> list[dict]:
+    """Recent orders, already advanced. Loads every order, its items and its
+    events in three queries rather than three per order."""
+    orders = await list_for_user(session, user_id, limit=limit)
+    if not orders:
+        return []
+
+    restaurant_ids = {o.restaurant_id for o in orders}
+    rows = await session.scalars(
+        select(Restaurant).where(Restaurant.id.in_(restaurant_ids))
+    )
+    by_id = {r.id: r for r in rows}
+
+    return [
+        await track(session, user_id, o.id, order=o, restaurant=by_id.get(o.restaurant_id))
+        for o in orders
+    ]
 
 
 async def live_confirmation(session: AsyncSession, user) -> OrderConfirmation | None:  # noqa: ANN001

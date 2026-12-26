@@ -42,6 +42,9 @@ class CartLine:
     veg_type: str
     spice_level: int
     allergens: list[str]
+    #: Carried so a policy re-check never has to refetch the dish.
+    jain_friendly: bool = False
+    prep_minutes: int = 0
 
     @property
     def line_total(self) -> int:
@@ -125,12 +128,14 @@ async def get_or_create_cart(session: AsyncSession, user_id: str) -> Cart:
     return cart
 
 
-async def _load_lines(session: AsyncSession, cart_id: str) -> list[CartLine]:
-    """Read the cart's lines with their dishes in one query.
+async def _load_lines(
+    session: AsyncSession, cart_id: str
+) -> tuple[list[CartLine], int]:
+    """Read the cart's lines and the slowest prep time in a single query.
 
     Deliberately explicit rather than walking ORM relationships: a lazy load
-    triggered after a flush raises MissingGreenlet under asyncio, and the bug
-    only shows up on the write paths.
+    triggered after a flush raises MissingGreenlet under asyncio, and every
+    extra round trip is a full network hop to the database.
     """
     stmt = (
         select(CartItem, Dish)
@@ -139,7 +144,8 @@ async def _load_lines(session: AsyncSession, cart_id: str) -> list[CartLine]:
         .order_by(CartItem.dish_id)
     )
     rows = (await session.execute(stmt)).all()
-    return [
+
+    lines = [
         CartLine(
             dish_id=item.dish_id,
             name=dish.name,
@@ -148,36 +154,30 @@ async def _load_lines(session: AsyncSession, cart_id: str) -> list[CartLine]:
             veg_type=dish.veg_type,
             spice_level=dish.spice_level,
             allergens=list(dish.allergens or []),
+            jain_friendly=bool(dish.jain_friendly),
+            prep_minutes=dish.prep_minutes,
         )
         for item, dish in rows
     ]
-
-
-async def _slowest_prep(session: AsyncSession, cart_id: str) -> int | None:
-    stmt = (
-        select(func.max(Dish.prep_minutes))
-        .select_from(CartItem)
-        .join(Dish, CartItem.dish_id == Dish.id)
-        .where(CartItem.cart_id == cart_id)
-    )
-    return await session.scalar(stmt)
+    slowest = max((d.prep_minutes for _, d in rows), default=0)
+    return lines, slowest
 
 
 async def build_view(session: AsyncSession, user, cart: Cart) -> CartView:  # noqa: ANN001
+    lines, slowest_prep = await _load_lines(session, cart.id)
+
     restaurant: Restaurant | None = None
-    if cart.restaurant_id:
+    if cart.restaurant_id and lines:
         restaurant = await session.get(Restaurant, cart.restaurant_id)
 
-    lines = await _load_lines(session, cart.id)
     subtotal = sum(line.line_total for line in lines)
     fee, taxes = compute_overhead(subtotal)
 
     eta = None
     if restaurant and lines:
         user_lat, user_lng = coords_for(user)
-        prep = await _slowest_prep(session, cart.id) or 0
         eta = eta_breakdown(
-            prep, restaurant.lat, restaurant.lng, user_lat, user_lng
+            slowest_prep, restaurant.lat, restaurant.lng, user_lat, user_lng
         ).total_minutes
 
     return CartView(
@@ -310,14 +310,13 @@ async def set_quantity(
         item.quantity = quantity
     await session.flush()
 
-    remaining = await session.scalar(
-        select(func.count()).select_from(CartItem).where(CartItem.cart_id == cart.id)
-    )
-    if not remaining:
+    view = await build_view(session, user, cart)
+    if not view.lines and cart.restaurant_id:
         cart.restaurant_id = None
         await session.flush()
-
-    return await build_view(session, user, cart)
+        view.restaurant_id = None
+        view.restaurant_name = None
+    return view
 
 
 async def clear(session: AsyncSession, user) -> CartView:  # noqa: ANN001

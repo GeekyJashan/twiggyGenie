@@ -444,7 +444,10 @@ async def place_order(
 ) -> OrderOut:
     async with _guarded("place_order") as ctx:
         order = await order_service.place(ctx.session, ctx.user, confirmation_id)
-        payload = await order_service.track(ctx.session, ctx.user.id, order.id)
+        # place() leaves the restaurant attached, so this costs no extra read.
+        payload = await order_service.track(
+            ctx.session, ctx.user.id, order.id, order=order
+        )
         return order_out(payload)
 
 

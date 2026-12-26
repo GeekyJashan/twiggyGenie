@@ -1,9 +1,17 @@
 # One-click deploy for Render. The API and the web app are separate services
 # because the frontend is a static bundle and the API is a long-lived process.
+#
+# REGION MATTERS. The Supabase project is in eu-west-1 (Ireland). Measured
+# round-trip time from outside Europe is ~350ms per query, which turns a
+# ten-query request into three and a half seconds. Frankfurt is Render's
+# closest region to Ireland (~25ms), so a request that costs 3.5s from
+# across an ocean costs ~250ms here. Keep these colocated.
 services:
   - type: web
     name: twiggy-api
     runtime: docker
+    plan: free
+    region: frankfurt
     dockerfilePath: ./api/Dockerfile
     dockerContext: .
     healthCheckPath: /health
@@ -24,6 +32,7 @@ services:
   - type: web
     name: twiggy-web
     runtime: static
+    region: frankfurt
     buildCommand: cd web && npm install && npm run build
     staticPublishPath: ./web/dist
     envVars:

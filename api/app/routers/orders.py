@@ -37,7 +37,7 @@ async def preview(body: PreviewIn, user: UserDep, session: SessionDep) -> Previe
 async def place(body: PlaceOrderIn, user: UserDep, session: SessionDep) -> OrderOut:
     try:
         order = await order_service.place(session, user, body.confirmation_id)
-        payload = await order_service.track(session, user.id, order.id)
+        payload = await order_service.track(session, user.id, order.id, order=order)
     except PolicyViolation as exc:
         raise http_error(exc) from exc
     await session.commit()
@@ -46,10 +46,9 @@ async def place(body: PlaceOrderIn, user: UserDep, session: SessionDep) -> Order
 
 @router.get("", response_model=list[OrderOut])
 async def history(user: UserDep, session: SessionDep, limit: int = 10) -> list[OrderOut]:
-    orders = await order_service.list_for_user(session, user.id, limit=limit)
-    out = [order_out(await order_service.track(session, user.id, o.id)) for o in orders]
+    payloads = await order_service.history(session, user.id, limit=limit)
     await session.commit()
-    return out
+    return [order_out(p) for p in payloads]
 
 
 @router.get("/{order_id}", response_model=OrderOut)

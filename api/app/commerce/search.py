@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.commerce.eta import coords_for, eta_breakdown
 from app.models import Dish, Restaurant
 from app.policy import DishFacts, UserProfile, partition_dishes, summarise_blocks
+from app.policy.hours import describe_hours, is_within_hours
 from app.policy.sanitize import sanitise
 
 #: "Spice House 7" -> trailing index 7. The dataset names every restaurant
@@ -70,6 +71,8 @@ class RestaurantResult:
     price_band: int
     is_open: bool
     open_hours: str
+    open_now: bool
+    hours_note: str
     distance_km: float
     eta_minutes: int
     description: str
@@ -220,6 +223,8 @@ async def search(
                 price_band=restaurant.price_band,
                 is_open=restaurant.is_open,
                 open_hours=restaurant.open_hours,
+                open_now=is_within_hours(restaurant.open_hours),
+                hours_note=describe_hours(restaurant.open_hours),
                 distance_km=round(breakdown.distance_km, 2),
                 eta_minutes=breakdown.total_minutes,
                 description=clean.text,

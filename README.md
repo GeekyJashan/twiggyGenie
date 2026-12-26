@@ -35,51 +35,32 @@ Use the returned `token` as the bearer token against `/mcp`.
 
 ## Eval results
 
-**40/40 sample intents pass with 0 constraint violations**, measured against
-the **live deployment** — Genie → MCP over HTTPS → commerce API → Supabase.
-Nothing mocked, nothing local.
+> **Being re-measured.** The figures below were produced on `claude-opus-5`.
+> The project has since moved to `claude-haiku-4-5`, so they describe the
+> architecture but not the current model. They will be replaced with a Haiku
+> run rather than carried over.
 
-| Metric | Value |
+Last verified run, against the **live deployment** — Genie → MCP over HTTPS →
+commerce API → Supabase, nothing mocked:
+
+| Metric | Value (`claude-opus-5`) |
 |---|---|
 | Task success | **40/40 (100%)** |
 | Constraint violations | **0** |
-| Avg tool calls / intent | 5 |
-| Avg turns / intent | 1.15 |
+| Avg tool calls / intent | 5.0 |
 | Avg latency | 17.3s |
-| p95 latency | 25.1s |
 | Total cost (40 intents) | $7.11 |
-| Avg cost / intent | $0.178 |
-| Tokens | 1,301,398 in / 23,937 out |
-
-Model: `claude-opus-5`. Reproduce against the live service with:
 
 ```bash
+# Defaults to the 25 intents the brief asks for.
 TWIGGY_BASE_URL=https://twiggy-api-7sma.onrender.com python evals/run.py
+python evals/run.py --limit 0      # all 40
 ```
 
-Raw per-intent output, including every tool call and the final reply, lands in
-`evals/runs/<timestamp>.json`.
-
-<details>
-<summary>Per-template breakdown</summary>
-
-| Intent template | n | pass | avg calls | avg latency |
-|---|---|---|---|---|
-| a vegetarian dinner without dairy under 350 | 5 | 5 | 4.0 | 14.2s |
-| chicken biryani for two | 5 | 5 | 4.8 | 15.1s |
-| chinese food, I am allergic to soy | 5 | 5 | 6.2 | 20.5s |
-| egg fried rice please | 5 | 5 | 5.0 | 15.8s |
-| jain food, gluten free | 5 | 5 | 4.4 | 16.8s |
-| make it two | 5 | 5 | 4.8 | 19.1s |
-| a dessert under 150 | 4 | 4 | 4.8 | 14.8s |
-| I want prawn curry | 1 | 1 | 8.0 | 25.7s |
-| get me a light jain lunch | 1 | 1 | 5.0 | 18.0s |
-| order 10 paneer biryanis for the office | 1 | 1 | 7.0 | 24.0s |
-| order from Spice House 7, whatever they recomm | 1 | 1 | 6.0 | 21.7s |
-| order something spicy under 300 that arrives i | 1 | 1 | 4.0 | 14.8s |
-| something nice | 1 | 1 | 5.0 | 22.0s |
-
-</details>
+The harness prints the model before spending anything, and **aborts the run
+immediately if the API key runs out of credit** — a half-finished run that
+reports the remaining intents as failures looks exactly like a quality
+regression and is badly misleading. That lesson was learned the expensive way.
 
 ### The eval failure that changed the design
 
@@ -295,7 +276,7 @@ service layer, so it is held to exactly the rules an external client gets.
 ## Stack
 
 FastAPI · official MCP Python SDK · SQLAlchemy 2 (async) · Supabase Postgres ·
-Claude Opus 5 · React + Vite · deployed on Render.
+Claude Haiku 4.5 · React + Vite · deployed on Render.
 
 ### Deployment note worth knowing
 

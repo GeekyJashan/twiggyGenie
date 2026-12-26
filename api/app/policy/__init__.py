@@ -30,6 +30,7 @@ from app.policy.confirmation import (
 from app.policy.diet import check_diet, diet_allows
 from app.policy.engine import (
     assert_dish_allowed,
+    is_orderable,
     assert_restaurant_open,
     check_dish,
     check_restaurant_open,
@@ -38,6 +39,7 @@ from app.policy.engine import (
 )
 from app.policy.errors import PolicyViolation, Verdict
 from app.policy.facts import DishFacts, UserProfile
+from app.policy.hours import describe_hours, is_within_hours, parse_hours
 from app.policy.sanitize import SanitisedText, as_untrusted_block, sanitise
 
 __all__ = [
@@ -62,7 +64,11 @@ __all__ = [
     "effective_allergens",
     "expiry_from_now",
     "hash_token",
+    "describe_hours",
     "implied_allergens",
+    "is_orderable",
+    "is_within_hours",
+    "parse_hours",
     "is_high_value",
     "new_bearer_token",
     "new_confirmation_id",

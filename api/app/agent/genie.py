@@ -31,6 +31,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from app.agent.gating import is_affirmation, needs_clarification
+from app.agent.model_params import build_params
 from app.agent.pricing import Usage
 from app.agent.prompts import CLARIFY_SYSTEM_PROMPT, SYSTEM_PROMPT
 from app.commerce import cart as cart_service
@@ -327,12 +328,12 @@ class Genie:
 
             async with self._client.messages.stream(
                 model=self.model,
-                max_tokens=4096,
                 system=SYSTEM_PROMPT,
                 tools=tools,
                 messages=messages,
-                thinking={"type": "adaptive"},
-                output_config={"effort": "medium"},
+                # Thinking and effort are shaped per model: adaptive thinking
+                # is 4.6+, and output_config.effort errors on Haiku 4.5.
+                **build_params(self.model, max_tokens=8192, effort="medium"),
             ) as stream:
                 async for text in stream.text_stream:
                     emitted_text = True
@@ -455,10 +456,13 @@ class Genie:
 
         async with self._client.messages.stream(
             model=self.model,
-            max_tokens=300,
             system=CLARIFY_SYSTEM_PROMPT,
             messages=[*history, {"role": "user", "content": message}],
-            output_config={"effort": "low"},
+            # One short question; no thinking needed, and no tools are passed
+            # so this turn cannot become an action.
+            **build_params(
+                self.model, max_tokens=512, effort="low", want_thinking=False
+            ),
         ) as stream:
             async for text in stream.text_stream:
                 yield {"type": "text", "text": text}

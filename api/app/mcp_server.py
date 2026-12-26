@@ -37,6 +37,7 @@ from app.db import SessionLocal
 from app.mcp_auth import MCPAuthError, current_user_id
 from app.models import Dish, PolicyEvent, Restaurant, User
 from app.policy import DishFacts, PolicyViolation, UserProfile, partition_dishes
+from app.policy.hours import describe_hours, is_within_hours
 from app.policy.sanitize import sanitise
 from app.schemas import (
     CartOut,
@@ -399,6 +400,8 @@ async def get_menu(
                 price_band=restaurant.price_band,
                 is_open=restaurant.is_open,
                 open_hours=restaurant.open_hours,
+                open_now=is_within_hours(restaurant.open_hours),
+                hours_note=describe_hours(restaurant.open_hours),
                 description=clean.text,
             ),
             dishes=dishes,

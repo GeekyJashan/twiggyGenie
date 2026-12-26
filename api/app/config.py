@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import ClassVar
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,7 +28,9 @@ class Settings(BaseSettings):
 
     # --- agent ----------------------------------------------------------
     anthropic_api_key: str = ""
-    genie_model: str = "claude-opus-5"
+    #: Request shape is derived from this id in agent/model_params.py, so
+    #: switching models really is just a config change.
+    genie_model: str = "claude-haiku-4-5"
     #: Hard ceiling on tool-calling rounds in a single Genie turn. A turn
     #: that hits it is stopped and reported rather than left to spin.
     genie_max_steps: int = 20
@@ -43,6 +47,12 @@ class Settings(BaseSettings):
     high_value_threshold_rupees: int = 2000
     # M3: confirmation ids must expire
     confirmation_ttl_seconds: int = 300
+    # Also refuse orders outside a restaurant's stated open_hours, not just
+    # when is_open is false. Off by default: 108 of the 120 seeded restaurants
+    # share the window 10:00-23:00, so enforcing the clock leaves nothing
+    # orderable anywhere between 02:00 and 10:00 IST. See policy/hours.py.
+    enforce_open_hours: bool = False
+
     # M2: ETA = prep time + distance-based travel
     delivery_speed_kmph: float = 25.0
     dispatch_overhead_minutes: int = 5
@@ -63,6 +73,29 @@ class Settings(BaseSettings):
     db_max_attempts: int = 3
     # Order simulator: real minutes per lifecycle step (compressed for demos).
     simulator_speedup: float = 60.0
+
+    #: Model families this project will not run on. Opus and Fable are
+    #: 5-20x Haiku per token, and a 40-intent eval on Opus 5 cost about $7 -
+    #: enough runs to exhaust a key, which is exactly what happened once.
+    #: Enforced here rather than left to convention, so an accidental env var
+    #: fails loudly at startup instead of quietly spending money.
+    BANNED_MODEL_PREFIXES: ClassVar[tuple[str, ...]] = (
+        "claude-opus",
+        "claude-fable",
+        "claude-mythos",
+    )
+
+    @field_validator("genie_model")
+    @classmethod
+    def _reject_expensive_models(cls, value: str) -> str:
+        name = (value or "").strip().lower()
+        for banned in cls.BANNED_MODEL_PREFIXES:
+            if name.startswith(banned):
+                raise ValueError(
+                    f"GENIE_MODEL={value!r} is not permitted in this project. "
+                    "Use claude-haiku-4-5 (default) or claude-sonnet-5."
+                )
+        return value
 
     @property
     def cors_origin_list(self) -> list[str]:

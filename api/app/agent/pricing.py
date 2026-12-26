@@ -28,7 +28,7 @@ class Usage:
         self.cache_read_tokens += getattr(usage, "cache_read_input_tokens", 0) or 0
 
     def cost_usd(self, model: str) -> float:
-        rate_in, rate_out = PRICES.get(model, PRICES["claude-opus-5"])
+        rate_in, rate_out = PRICES.get(model, PRICES["claude-haiku-4-5"])
         # Cache reads are billed at a tenth of the input rate.
         billed_input = self.input_tokens + self.cache_read_tokens * 0.1
         return (billed_input * rate_in + self.output_tokens * rate_out) / 1_000_000

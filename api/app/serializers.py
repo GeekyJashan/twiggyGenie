@@ -58,6 +58,8 @@ def restaurant_result_out(result: RestaurantResult) -> RestaurantOut:
         price_band=result.price_band,
         is_open=result.is_open,
         open_hours=result.open_hours,
+        open_now=result.open_now,
+        hours_note=result.hours_note,
         distance_km=result.distance_km,
         eta_minutes=result.eta_minutes,
         description=result.description,

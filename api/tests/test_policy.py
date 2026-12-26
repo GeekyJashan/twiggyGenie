@@ -21,11 +21,14 @@ from app.policy import (
     check_dish,
     check_high_value_ack,
     check_restaurant_open,
+    describe_hours,
     diet_allows,
     effective_allergens,
     implied_allergens,
     is_high_value,
+    is_within_hours,
     new_confirmation_id,
+    parse_hours,
     partition_dishes,
     require_confirmation_id,
     sanitise,
@@ -362,3 +365,97 @@ class TestSanitise:
         result = sanitise(self.SEEDED[1])
         assert result.removed
         assert "221B" in " ".join(result.removed)
+
+
+# --------------------------------------------------------------------------
+# Opening hours
+# --------------------------------------------------------------------------
+
+
+class TestOpeningHours:
+    """The dataset has two windows: 10:00-23:00 and 18:00-02:00. The second
+    wraps past midnight, which is where this kind of code usually breaks."""
+
+    from datetime import datetime as _dt
+    from datetime import timedelta as _td
+    from datetime import timezone as _tz
+
+    IST = _tz(_td(hours=5, minutes=30))
+
+    def at(self, hour: int, minute: int = 0):
+        return self._dt(2026, 12, 26, hour, minute, tzinfo=self.IST)
+
+    def test_parses_a_simple_window(self):
+        from datetime import time
+
+        assert parse_hours("10:00-23:00") == (time(10, 0), time(23, 0))
+
+    @pytest.mark.parametrize("bad", ["", None, "always", "25:00-26:00", "10-23", "abc"])
+    def test_unparseable_hours_return_none(self, bad):
+        assert parse_hours(bad) is None
+
+    def test_unparseable_hours_fail_open(self):
+        """A malformed catalogue string must not silently close a restaurant."""
+        assert is_within_hours("nonsense", self.at(3)) is True
+        assert is_within_hours(None, self.at(3)) is True
+
+    @pytest.mark.parametrize(
+        ("hour", "minute", "expected"),
+        [
+            (9, 59, False),   # one minute before opening
+            (10, 0, True),    # opens exactly on the hour
+            (15, 0, True),
+            (22, 59, True),
+            (23, 0, False),   # closes exactly on the hour
+            (2, 0, False),
+        ],
+    )
+    def test_daytime_window_boundaries(self, hour, minute, expected):
+        assert is_within_hours("10:00-23:00", self.at(hour, minute)) is expected
+
+    @pytest.mark.parametrize(
+        ("hour", "expected"),
+        [
+            (17, False),  # before opening
+            (18, True),   # opens
+            (23, True),
+            (0, True),    # past midnight, still open
+            (1, True),
+            (2, False),   # closes
+            (10, False),
+        ],
+    )
+    def test_window_that_wraps_past_midnight(self, hour, expected):
+        assert is_within_hours("18:00-02:00", self.at(hour)) is expected
+
+    def test_describe_reads_naturally(self):
+        assert describe_hours("10:00-23:00", self.at(15)) == "open until 23:00"
+        assert describe_hours("10:00-23:00", self.at(3)) == "closed now, opens 10:00"
+
+    def test_hours_are_evaluated_in_ist_not_utc(self):
+        """The server is not in India; the restaurants are."""
+        from datetime import timezone as tz
+
+        # 05:00 UTC is 10:30 IST - open - even though UTC says early morning.
+        utc_morning = self._dt(2026, 12, 26, 5, 0, tzinfo=tz.utc)
+        assert is_within_hours("10:00-23:00", utc_morning) is True
+
+        # 23:00 UTC is 04:30 IST the next day - closed.
+        utc_night = self._dt(2026, 12, 26, 23, 0, tzinfo=tz.utc)
+        assert is_within_hours("10:00-23:00", utc_night) is False
+
+
+class TestOrderableGating:
+    """is_open always applies; the clock applies only when enabled."""
+
+    def restaurant(self, *, is_open=True, hours="10:00-23:00"):
+        return SimpleNamespace(
+            id="R001", name="Test Kitchen", is_open=is_open, open_hours=hours
+        )
+
+    def test_is_open_false_is_always_refused(self):
+        assert check_restaurant_open(self.restaurant(is_open=False)) is not None
+
+    def test_open_restaurant_is_allowed_by_default(self):
+        """With enforcement off, hours are reported but do not block."""
+        assert check_restaurant_open(self.restaurant()) is None

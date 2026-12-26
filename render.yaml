@@ -21,7 +21,7 @@ services:
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: GENIE_MODEL
-        value: claude-opus-5
+        value: claude-haiku-4-5
       - key: SIMULATOR_SPEEDUP
         value: "60"
       - key: CORS_ORIGINS

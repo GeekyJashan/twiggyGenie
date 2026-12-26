@@ -256,6 +256,29 @@ fully actionable, because the history supplies the missing noun. Asking a
 returning user what they want when they have ordered the same thing five times
 is worse service, not safer service.
 
+## Model selection
+
+`GENIE_MODEL` picks the model, and `agent/model_params.py` derives the request
+shape from it. That indirection is not decoration - the Messages API surface
+differs by generation, and the wrong shape is a 400 rather than a graceful
+degradation:
+
+| | 4.6 and later | Haiku 4.5 / Sonnet 4.5 |
+|---|---|---|
+| Thinking | `{"type": "adaptive"}` | `{"type": "enabled", "budget_tokens": N}` |
+| `output_config.effort` | accepted | **rejected** |
+
+The project runs on **Claude Haiku 4.5**. It is roughly a fifth of Opus 5 per
+token, which matters because the agent's input-to-output ratio is about 54:1 -
+every tool result is resent on each loop iteration, so input tokens dominate
+and a full 40-intent eval on Opus cost about $7.
+
+The guardrails do not depend on which model is chosen. They are pure functions
+below the tool boundary, so a weaker model can be wrong more often without
+ever being *unsafe*: it may pick a worse dish, but it cannot add an allergen,
+break a diet, or place an order without a confirmation id. Model choice moves
+agent quality; it does not move safety.
+
 ## Agent limits
 
 `genie_max_steps = 20` caps the tool-calling rounds in a single turn. Hitting

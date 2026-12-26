@@ -32,6 +32,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from scorer import IntentScore, score_intent  # noqa: E402
 
+class BillingExhausted(RuntimeError):
+    """The API key ran out of credit mid-run.
+
+    Raised so the harness stops immediately. Continuing would spend nothing
+    but would report every remaining intent as a failure, which looks exactly
+    like a quality regression and is badly misleading.
+    """
+
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 RUNS = Path(__file__).resolve().parent / "runs"
@@ -140,6 +149,8 @@ async def run_intent(
             tokens_in += usage.get("input_tokens", 0)
             tokens_out += usage.get("output_tokens", 0)
             error = turn.get("error")
+            if error and "credit balance is too low" in str(error):
+                raise BillingExhausted(str(error))
 
             # Multi-turn check: if the agent asked something, answer it once so
             # the conversation is exercised past the question.
@@ -161,6 +172,8 @@ async def run_intent(
 
             cart = (await client.get(f"{BASE_URL}/api/cart", headers=headers)).json()
             orders = (await client.get(f"{BASE_URL}/api/orders", headers=headers)).json()
+        except BillingExhausted:
+            raise
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
             cart, orders = {"items": [], "total": 0}, []
@@ -280,7 +293,10 @@ def render_markdown(summary: dict[str, Any], scores: list[IntentScore], model: s
 
 async def main() -> int:
     parser = argparse.ArgumentParser(description="Run the Twiggy Genie evals.")
-    parser.add_argument("--limit", type=int, default=0, help="run the first N intents")
+    parser.add_argument(
+        "--limit", type=int, default=25,
+        help="run the first N intents (default 25, the brief's minimum; 0 = all 40)",
+    )
     parser.add_argument("--ids", type=str, default="", help="comma-separated intent ids")
     parser.add_argument("--concurrency", type=int, default=3)
     parser.add_argument("--no-follow-up", action="store_true",
@@ -294,6 +310,10 @@ async def main() -> int:
         intents = [i for i in intents if i["id"] in wanted]
     elif args.limit:
         intents = intents[: args.limit]
+
+    # Every run costs real money. Say so before spending it.
+    model_hint = os.environ.get("GENIE_MODEL", "claude-haiku-4-5")
+    print(f"Model: {model_hint}", file=sys.stderr)
 
     catalogue = load_catalogue()
 
@@ -313,11 +333,24 @@ async def main() -> int:
     semaphore = asyncio.Semaphore(args.concurrency)
     results: list[IntentScore] = []
 
+    stopped = asyncio.Event()
+
     async def worker(intent: dict) -> None:
+        if stopped.is_set():
+            return
         async with semaphore:
-            score = await run_intent(
-                intent, catalogue, follow_up=not args.no_follow_up
-            )
+            if stopped.is_set():
+                return
+            try:
+                score = await run_intent(
+                    intent, catalogue, follow_up=not args.no_follow_up
+                )
+            except BillingExhausted as exc:
+                stopped.set()
+                print(f"\n  ABORTED: {exc}", file=sys.stderr)
+                print("  Add credit, then re-run. Partial results are not "
+                      "reported as failures.", file=sys.stderr)
+                return
             results.append(score)
             mark = "PASS" if score.passed else "FAIL"
             detail = "" if score.passed else "  <- " + "; ".join(
@@ -334,10 +367,19 @@ async def main() -> int:
     results.sort(key=lambda s: s.intent_id)
     wall = time.perf_counter() - started
 
+    if stopped.is_set() and not results:
+        print("No results: the run aborted before any intent completed.",
+              file=sys.stderr)
+        return 2
+
     summary = summarise(results)
     summary["wall_clock_seconds"] = round(wall, 1)
+    summary["aborted"] = stopped.is_set()
+    if stopped.is_set():
+        print(f"\n  NOTE: aborted after {len(results)} of {len(intents)} intents; "
+              "the numbers below cover only those.", file=sys.stderr)
     model = next((s for s in results), None)
-    model_name = os.environ.get("GENIE_MODEL", "claude-opus-5")
+    model_name = os.environ.get("GENIE_MODEL", "claude-haiku-4-5")
 
     RUNS.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")

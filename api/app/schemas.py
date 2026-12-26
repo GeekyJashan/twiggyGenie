@@ -59,6 +59,16 @@ class RestaurantOut(BaseModel):
     price_band: int
     is_open: bool
     open_hours: str
+    open_now: bool = Field(
+        default=True,
+        description=(
+            "Whether the current IST time falls inside open_hours. Report it "
+            "to the user; ordering is gated on is_open."
+        ),
+    )
+    hours_note: str = Field(
+        default="", description='e.g. "open until 23:00" or "closed now, opens 10:00".'
+    )
     distance_km: float | None = None
     eta_minutes: int | None = None
     description: str = Field(

@@ -52,6 +52,29 @@ Both surfaces call the same services, which call the same policy engine. There
 is no second implementation to keep in sync, and no path to the database that
 skips the rules.
 
+## Tokens can actually be revoked (M1)
+
+Bearer tokens are 256-bit random strings stored only as SHA-256 hashes, with
+a 30-day expiry. They are opaque rather than JWTs for one stated reason: a
+stolen token must stop working the moment it is revoked, which a
+self-contained signed token cannot offer.
+
+That reason was not true until recently. `resolve_token` checked
+`revoked_at` on every request and **nothing in the system ever set it** — the
+column was read-only in practice, and the web app's "Sign out" merely dropped
+the token from `localStorage` while it stayed valid on the server for its
+full thirty days.
+
+`POST /api/auth/logout` now revokes the presented token, and the web app
+calls it on both "Sign out" and "Forget this session" — forgetting a saved
+login should mean the credential stops working, not that one browser stops
+showing it. The endpoint deliberately sits outside `UserDep`: an already
+revoked or expired token gets a calm `{"revoked": false}` rather than a 401,
+because the caller's intent is satisfied either way.
+
+Revocation holds on every door, not just the one it was closed at — the
+tests assert a revoked token is refused by REST *and* by the MCP handshake.
+
 ## Why Genie is an MCP client
 
 `app/agent/genie.py` connects to our own `/mcp` over Streamable HTTP with the

@@ -145,6 +145,71 @@ quietly become an action.
 `is_affirmation` is the mirror of this for ordering, and negations win:
 *"yes but no onions"* and *"actually no"* are both refusals.
 
+## Destructive actions need consent, not inference (`app/policy/discard.py`)
+
+Emptying a cart is irreversible, silent, and loses choices the user made
+several turns ago. So a non-empty cart can only be cleared by a caller that
+*states* the user asked for it — `confirm_discard=true` on the MCP tool, or
+`?confirm_discard=true` on `DELETE /api/cart`. An empty cart clears freely;
+refusing there would be pedantry.
+
+This is not a hypothetical. It shipped as a bug and a user found it:
+
+1. The cart held a Fruit Custard from Desi Cafe 55.
+2. The user asked for something spicy; the best match was at another
+   restaurant.
+3. `add_to_cart` correctly refused — `mixed_restaurant_cart`.
+4. The refusal's `suggestion` field read *"Clear the cart first, or pick a
+   dish from the same restaurant."*
+5. The model read that as an instruction and cleared the cart, in the same
+   turn, without asking. The dessert was gone.
+
+Three things were wrong, and only one of them was the model:
+
+- **The recovery hint was an instruction to destroy data.** It now says
+  *"Pick a dish from the same restaurant, or ask the user whether to start a
+  new cart."* A test greps the source to keep the old wording from returning.
+- **`clear_cart`'s own description** told the model to use it *"before adding
+  a dish from a different restaurant"* — the exact wrong move, written by us.
+- **Nothing in code stopped it.** Now something does.
+
+The prompt was changed too, but the prompt is the weakest of the three fixes
+and is treated as such. When this was re-run against a server still carrying
+the old suggestion text, the new prompt alone was enough for the model to ask
+instead of clear — good, but a prompt that happens to work is not a guarantee,
+and the server-side check is what makes the behaviour true rather than likely.
+
+The web app passes `confirm_discard=true` from its "New chat" button. That is
+honest rather than a loophole: a person pressing the button *is* the consent
+the rule asks for. Genie has no such shortcut — it has to ask and be told yes.
+
+## Budget: a rule only counts when something arms it
+
+Two different limits, often confused:
+
+| Limit | Source | Effect |
+|---|---|---|
+| `budget_cap` | a number the user named for *this* order | **hard** — `preview_order` refuses |
+| `budget_default` | the profile | advisory — a warning the agent should mention |
+
+The hard rule had a hole in it. `preview_order` only checks a cap that
+someone passes it, and the model reliably spent the user's number on
+`search_restaurants(max_price=…)` and then forgot it at preview — so the one
+rule that can actually refuse an over-budget order was switched off for the
+entire agent flow. The guardrail existed, had tests, and never ran.
+
+Prompting the model to remember is not a fix, for the same reason the rest of
+this document gives. `app/agent/gating.py:stated_budget` reads the cap from
+the user's own words before the model runs, and `genie.py` injects it into
+every `preview_order` call — taking the **stricter** of ours and the model's,
+so a model may tighten a limit the user set but never loosen it.
+
+The parse is deliberately narrow, because a wrong cap is worse than none:
+*"for 2"* is two people, not two rupees, so a bare number under ₹50 after
+*"for"* is read as a headcount and ignored. *"for 3 people under 900"* yields
+900. A number it is unsure about produces no cap at all, which leaves the
+behaviour exactly as it was rather than inventing a limit the user never set.
+
 ## Delivery ETA (M2)
 
 ```

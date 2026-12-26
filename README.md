@@ -51,6 +51,13 @@ Supabase. Nothing mocked.
 | Avg cost / intent | $0.021 |
 | Tokens | 476,840 in / 9,633 out |
 
+Run of `20261226T123834Z`, kept in `evals/runs/`. A later run the same day
+scored 20/25, but three of those five failures were the Anthropic key hitting
+its configured spend limit mid-run and must not be read as guardrail results —
+the harness now aborts on that rather than scoring the remainder (see
+`_is_billing_failure` in `evals/run.py`). The numbers above are from the last
+run that completed on its own terms.
+
 Model: `claude-haiku-4-5`. The brief asks for at least 25 intents, which is
 the default:
 
@@ -169,7 +176,7 @@ cd web && npm install && npm run dev     # http://localhost:5173
 Then:
 
 ```bash
-.venv/bin/python -m pytest api/tests -q   # 78 tests
+.venv/bin/python -m pytest api/tests -q   # 176 tests
 .venv/bin/python evals/run.py --limit 25  # the evals
 ```
 

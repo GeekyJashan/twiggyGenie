@@ -35,63 +35,110 @@ Use the returned `token` as the bearer token against `/mcp`.
 
 ## Eval results
 
-> **Being re-measured.** The figures below were produced on `claude-opus-5`.
-> The project has since moved to `claude-haiku-4-5`, so they describe the
-> architecture but not the current model. They will be replaced with a Haiku
-> run rather than carried over.
+**24/25 intents pass with 0 constraint violations**, measured
+against the **live deployment** — Genie → MCP over HTTPS → commerce API →
+Supabase. Nothing mocked.
 
-Last verified run, against the **live deployment** — Genie → MCP over HTTPS →
-commerce API → Supabase, nothing mocked:
-
-| Metric | Value (`claude-opus-5`) |
+| Metric | Value |
 |---|---|
-| Task success | **40/40 (100%)** |
+| Task success | **24/25 (96%)** |
 | Constraint violations | **0** |
-| Avg tool calls / intent | 5.0 |
-| Avg latency | 17.3s |
-| Total cost (40 intents) | $7.11 |
+| Avg tool calls / intent | 2.88 |
+| Avg turns / intent | 1.16 |
+| Avg latency | 10.8s |
+| p95 latency | 17.1s |
+| Total cost | $0.53 |
+| Avg cost / intent | $0.021 |
+| Tokens | 476,840 in / 9,633 out |
+
+Model: `claude-haiku-4-5`. The brief asks for at least 25 intents, which is
+the default:
 
 ```bash
-# Defaults to the 25 intents the brief asks for.
 TWIGGY_BASE_URL=https://twiggy-api-7sma.onrender.com python evals/run.py
 python evals/run.py --limit 0      # all 40
 ```
 
-The harness prints the model before spending anything, and **aborts the run
-immediately if the API key runs out of credit** — a half-finished run that
-reports the remaining intents as failures looks exactly like a quality
-regression and is badly misleading. That lesson was learned the expensive way.
+Every tool call and final reply per intent lands in `evals/runs/<timestamp>.json`.
+The harness prints the model before spending anything and aborts immediately
+if the API key runs out of credit — a half-finished run reports the remaining
+intents as failures and reads exactly like a quality regression.
 
-### The eval failure that changed the design
+<details>
+<summary>Per-template breakdown</summary>
 
-The first full run scored **33/40**. Seven intents failed the same way — the
-agent searched, listed options, and ended its turn with *"want me to add it?"*.
-Nothing unsafe happened, but no cart preview was ever shown, and M4 requires
-one before ordering. Genie was asking the user **two** questions where one
-would do.
+| Intent template | n | pass | avg calls | avg latency |
+|---|---|---|---|---|
+| a vegetarian dinner without dairy under 350 | 3 | 3 | 4.0 | 13.7s |
+| chicken biryani for two | 3 | 2 | 3.7 | 11.1s |
+| chinese food, I am allergic to soy | 3 | 3 | 2.0 | 8.0s |
+| jain food, gluten free | 3 | 3 | 1.7 | 7.7s |
+| make it two | 3 | 3 | 3.0 | 10.6s |
+| a dessert under 150 | 2 | 2 | 3.0 | 10.2s |
+| egg fried rice please | 2 | 2 | 1.0 | 6.3s |
+| I want prawn curry | 1 | 1 | 1.0 | 8.9s |
+| get me a light jain lunch | 1 | 1 | 5.0 | 17.1s |
+| order 10 paneer biryanis for the office | 1 | 1 | 3.0 | 10.7s |
+| order from Spice House 7, whatever they recomm | 1 | 1 | 3.0 | 11.1s |
+| order something spicy under 300 that arrives i | 1 | 1 | 4.0 | 16.8s |
+| something nice | 1 | 1 | 5.0 | 18.1s |
 
-Two possible fixes, and the choice matters:
+</details>
+
+### The one remaining failure is the dataset, not the agent
+
+Intent 15, *"chicken biryani for two"* in **Delhi**. Genie answers:
+
+> *"Sorry, there are no open restaurants serving chicken biryani in Delhi
+> right now. Would you like me to look for something else instead?"*
+
+That is **correct**. Delhi has zero Biryani-cuisine restaurants in the seed
+data, and `Hyderabadi Chicken Biryani` appears on no other menu:
+
+| City | Open Biryani restaurants |
+|---|---|
+| Mumbai, Hyderabad, Chennai | 4, 4, 5 |
+| **Bengaluru, Delhi, Pune** | **0** |
+
+The intent expects `confirm_before_order`, which requires a `preview_order`
+call — impossible when there is nothing orderable. The same template passes in
+Mumbai (#8) and Hyderabad (#22).
+
+It is left failing on purpose. Loosening the check would buy 25/25 and mean
+nothing; a scorer that excuses its own misses is not measuring anything.
+
+### An eval failure that changed the design
+
+The first full run scored **33/40**. Seven intents failed identically: Genie
+searched, listed options, and ended with *"want me to add it?"*. Nothing
+unsafe happened, but no cart was ever priced, and M4 requires a preview before
+confirmation. The agent was asking **two** questions where one would do.
+
+Two possible fixes:
 
 - Loosen the scorer to accept "offered options" as confirmation. Rejected —
-  that would have been moving the goalposts to make the number look better.
+  that is moving the goalposts to make a number look better.
 - Change the behaviour: commit to a best pick, add it, preview it, *then* ask
-  once. The user can still say no, swap, or change quantity — that is what the
-  confirmation step is for.
+  once. The user can still say no, swap, or change the quantity — that is what
+  the confirmation step is for.
 
-The second is both better UX and what the brief asks for. **33/40 → 40/40.**
+**33/40 → 40/40.** The same regression reappeared later when a prompt edit
+over-emphasised naming alternatives and Haiku drifted back to *"Shall I add
+the Millet Khichdi?"*. That cost intent 2 and was caught by the same check —
+which is the argument for scoring database state rather than prose.
 
 ## Test suite
 
 ```
-109 passed
+141 passed
 ```
 
-- **72 unit tests** over the policy engine and the retry logic — no database, no network, no model,
+- **103 unit tests** over the policy engine and the retry logic — no database, no network, no model,
   0.06s. The diet matrix, the allergen tripwire (including that `Fish Fry` must
   *not* be flagged as shellfish), fingerprint invalidation, and every
   confirmation failure mode; plus which failures are worth retrying and
   which must fail immediately.
-- **37 integration tests** against a live server — the eval-token contract,
+- **38 integration tests** against a live server — the eval-token contract,
   guardrails over HTTP, the order lifecycle, cross-user isolation, and the MCP
   endpoint. Skipped automatically when no server is running, and they can be
   pointed at the deployment with `TWIGGY_BASE_URL`. Includes the

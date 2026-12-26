@@ -176,7 +176,7 @@ cd web && npm install && npm run dev     # http://localhost:5173
 Then:
 
 ```bash
-.venv/bin/python -m pytest api/tests -q   # 176 tests
+.venv/bin/python -m pytest api/tests -q   # 177 offline tests (+12 more with a server running)
 .venv/bin/python evals/run.py --limit 25  # the evals
 ```
 

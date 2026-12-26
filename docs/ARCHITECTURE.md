@@ -300,6 +300,45 @@ the router wrappers. The rule now applied everywhere: **capture the scalar you
 need before anything can roll back, and do post-rollback work in a fresh
 session.**
 
+## `open_now` means orderable, not "inside the stated hours"
+
+Two facts, previously squeezed into one field:
+
+| Field | Means |
+|---|---|
+| `open_now` | an order placed right now would be accepted |
+| `within_stated_hours` | the IST clock is inside `open_hours` |
+| `hours_note` | the human phrase for both |
+
+They can legitimately differ, because ordering is gated on the `is_open`
+column rather than the clock (see `policy/hours.py` for why). When `open_now`
+carried the clock's answer, the API spent eight hours a night reporting
+`open_now: false` on restaurants it would then happily take an order from.
+Anyone comparing the payload against the behaviour found a contradiction.
+
+`open_now` is now `is_orderable()` — the same function the guardrail calls —
+so the field a client acts on can never disagree with what the server does.
+The clock keeps its own field, and `hours_note` names the divergence out loud
+("outside stated hours (10:00-23:00), still accepting orders") rather than
+saying "closed now" and then accepting the order.
+
+## Staying awake (`app/keepwarm.py`)
+
+Render's free plan stops the service after ~15 minutes idle and takes ~50s to
+restart. On a judged link that is indistinguishable from a broken feature.
+
+A GitHub Actions cron was the first attempt and it never fired once —
+scheduled workflows are explicitly best-effort and short intervals are the
+first thing dropped under load. So the service now pings its own public
+`/health` every 10 minutes from inside the process: the request leaves Render
+and returns as ordinary inbound traffic, which is what the idle timer
+measures. It is off unless `PUBLIC_BASE_URL` is https, so no developer
+machine runs it, and `/health` reports `keep_warm_seconds` so the question
+"is this being kept awake?" is answerable from the live link.
+
+The cron stays as a second line: this loop cannot wake a service that has
+already fallen asleep, which is exactly the case the cron covers.
+
 ## Preference memory (G2)
 
 `commerce/preferences.py` derives favourites from the orders tables rather

@@ -556,6 +556,33 @@ class Genie:
             )
             payload = _flatten_tool_result(raw)
             is_error = bool(raw.is_error)
+
+            # "Swap that for X" where X lives somewhere else. The user named
+            # both halves, the cart holds one line, and the only mechanical
+            # route is clear-then-add. Doing it here rather than leaving it
+            # to the model is the difference between a swap chip that always
+            # works and one that works when the model feels like it - on the
+            # same input, Haiku cleared and re-added locally but asked the
+            # question again in production. The consent is not the model's to
+            # infer either way: discard_ok was decided in code from the
+            # user's own sentence.
+            if (
+                is_error
+                and discard_ok
+                and block.name == "add_to_cart"
+                and "mixed_restaurant_cart" in payload
+            ):
+                cleared = await mcp.call_tool(
+                    "clear_cart",
+                    {
+                        "confirm_discard": True,
+                        "idempotency_key": f"genie-{block.id}-swap",
+                    },
+                )
+                if not cleared.is_error:
+                    raw = await invoke()
+                    payload = _flatten_tool_result(raw)
+                    is_error = bool(raw.is_error)
         except Exception as exc:
             payload = f"Tool transport error after {MCP_ATTEMPTS} attempts: {exc}"
             is_error = True

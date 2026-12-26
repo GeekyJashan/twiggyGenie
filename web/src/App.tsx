@@ -16,6 +16,7 @@ import { OrderPanel } from "./components/OrderPanel";
 import { Auth } from "./components/Auth";
 import { ProfilePanel } from "./components/ProfilePanel";
 import { ToolTrace } from "./components/ToolTrace";
+import { Icon } from "./components/Icon";
 
 interface Turn {
   role: "user" | "genie";
@@ -26,13 +27,18 @@ interface Turn {
 }
 
 const SUGGESTIONS = [
-  "order something spicy under 300 that arrives in 30 minutes",
-  "a dessert under 150",
-  "chinese food, I'm allergic to soy",
-  "bhaiya ek paneer biryani bhej do",
+  "Something spicy under ₹300, here in 30 minutes",
+  "A dessert under ₹150",
+  "Chinese food — I'm allergic to soy",
+  "Bhaiya ek paneer biryani bhej do",
 ];
 
 const STORAGE_KEY = "twiggy.session";
+
+function autoGrow(el: HTMLTextAreaElement) {
+  el.style.height = "auto";
+  el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+}
 
 export default function App() {
   const [token, setToken] = useState<string | null>(null);
@@ -43,6 +49,7 @@ export default function App() {
   const [cart, setCart] = useState<Cart | null>(null);
   const [order, setOrder] = useState<Order | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
 
   // Restore a session so a refresh does not lose the cart.
   useEffect(() => {
@@ -110,6 +117,7 @@ export default function App() {
     if (!token || !message.trim() || busy) return;
     setBusy(true);
     setDraft("");
+    if (input.current) input.current.style.height = "auto";
 
     const history = turns
       .filter((t) => t.text.trim())
@@ -205,8 +213,11 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="logo">
-          Twiggy <span>Genie</span>
+        <div className="wordmark">
+          <span className="dot">
+            <Icon name="sparkle" size={14} />
+          </span>
+          Twiggy <em>Genie</em>
         </div>
         <div className="chips">
           <span className="chip diet">{profile.diet}</span>
@@ -218,7 +229,10 @@ export default function App() {
           <span className="chip">{profile.city}</span>
         </div>
         <div className="spacer" />
-        <button onClick={reset}>Sign out</button>
+        <button className="ghost" onClick={reset}>
+          <Icon name="user" size={14} />
+          Sign out
+        </button>
       </header>
 
       <div className="columns">
@@ -226,63 +240,97 @@ export default function App() {
           <div className="messages">
             <div className="stack">
               {turns.length === 0 && (
-                <div className="msg genie">
-                  <div className="avatar">G</div>
-                  <div className="body">
-                    <div className="who">Genie</div>
-                    Hi! What would you like to eat? Your {profile.diet} diet
+                <div className="hello">
+                  <span className="orb">
+                    <Icon name="sparkle" size={22} />
+                  </span>
+                  <h2>What are you hungry for?</h2>
+                  <p>
+                    Your {profile.diet} diet
                     {profile.allergens.length > 0 &&
                       ` and ${profile.allergens.join(", ")} allergy`}{" "}
-                    are already applied to everything I search.
-                  </div>
+                    {profile.allergens.length > 0 ? "are" : "is"} applied to
+                    everything I search — enforced on the server, not by a prompt.
+                  </p>
                 </div>
               )}
 
               {turns.map((turn, index) => (
-                <div className={`msg ${turn.role}`} key={index}>
-                  <div className="avatar">{turn.role === "genie" ? "G" : "You"[0]}</div>
+                <article className={`msg ${turn.role}`} key={index}>
+                  <div className="avatar">
+                    {turn.role === "genie" ? <Icon name="sparkle" size={14} /> : "You"[0]}
+                  </div>
                   <div className="body">
-                    <div className="who">{turn.role === "genie" ? "Genie" : "You"}</div>
-                    {turn.text || (turn.streaming ? "…" : "")}
+                    <div className="who">
+                      {turn.role === "genie" ? "Genie" : "You"}
+                    </div>
+                    <div className="prose">
+                      {turn.text}
+                      {turn.streaming && !turn.text && <span className="caret" />}
+                    </div>
                     {turn.role === "genie" && (
-                      <div style={{ marginTop: 10 }}>
-                        <ToolTrace calls={turn.calls} gate={turn.gate} />
-                      </div>
+                      <ToolTrace calls={turn.calls} gate={turn.gate} />
                     )}
                   </div>
-                </div>
+                </article>
               ))}
               <div ref={bottom} />
             </div>
           </div>
 
           <div className="composer">
-            {turns.length === 0 && (
-              <div className="suggestions">
-                {SUGGESTIONS.map((s) => (
-                  <button key={s} onClick={() => void send(s)} disabled={busy}>
-                    {s}
-                  </button>
-                ))}
-              </div>
-            )}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void send(draft);
-              }}
-            >
-              <input
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                placeholder="Order something, or say yes to confirm…"
-                disabled={busy}
-                autoFocus
-              />
-              <button className="primary" type="submit" disabled={busy || !draft.trim()}>
-                {busy ? "…" : "Send"}
-              </button>
-            </form>
+            <div className="inner">
+              {turns.length === 0 && (
+                <div className="prompts">
+                  {SUGGESTIONS.map((s) => (
+                    <button key={s} onClick={() => void send(s)} disabled={busy}>
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <form
+                className="inputbar"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void send(draft);
+                }}
+              >
+                <textarea
+                  ref={input}
+                  rows={1}
+                  value={draft}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    autoGrow(e.target);
+                  }}
+                  onKeyDown={(e) => {
+                    // Enter sends; Shift+Enter is a newline, as in every
+                    // chat app people already know.
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void send(draft);
+                    }
+                  }}
+                  placeholder="Order something, or say yes to confirm…"
+                  disabled={busy}
+                  aria-label="Message Genie"
+                  autoFocus
+                />
+                <button
+                  className="primary send"
+                  type="submit"
+                  disabled={busy || !draft.trim()}
+                  aria-label="Send message"
+                  title="Send"
+                >
+                  <Icon name="send" size={15} />
+                </button>
+              </form>
+              <p className="hint">
+                Enter to send · Shift + Enter for a new line
+              </p>
+            </div>
           </div>
         </main>
 

@@ -18,6 +18,7 @@ import { ProfilePanel } from "./components/ProfilePanel";
 import { ToolTrace } from "./components/ToolTrace";
 import { Icon } from "./components/Icon";
 import { Markdown } from "./components/Markdown";
+import { Bill, billFromCalls } from "./components/Bill";
 
 interface Turn {
   role: "user" | "genie";
@@ -270,7 +271,13 @@ export default function App() {
                       {turn.streaming && !turn.text && <span className="caret" />}
                     </div>
                     {turn.role === "genie" && (
-                      <ToolTrace calls={turn.calls} gate={turn.gate} />
+                      <>
+                        {(() => {
+                          const bill = billFromCalls(turn.calls);
+                          return bill ? <Bill data={bill} /> : null;
+                        })()}
+                        <ToolTrace calls={turn.calls} gate={turn.gate} />
+                      </>
                     )}
                   </div>
                 </article>

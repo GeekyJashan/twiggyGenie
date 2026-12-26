@@ -593,6 +593,151 @@ pre,
 }
 
 /* ==========================================================================
+   Bill
+   A receipt, not a card: the notched edge and tabular figures are doing the
+   work of saying "this is the amount you are about to pay".
+   ========================================================================== */
+
+.bill {
+  position: relative;
+  margin-top: var(--s4);
+  padding: var(--s4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background:
+    linear-gradient(180deg, rgba(234, 88, 12, 0.05), transparent 120px),
+    var(--surface);
+  font-variant-numeric: tabular-nums;
+  animation: rise 0.34s var(--ease) both;
+}
+.bill.placed {
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--line-strong));
+  background:
+    linear-gradient(180deg, rgba(52, 211, 153, 0.06), transparent 120px),
+    var(--surface);
+}
+
+.bill-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding-bottom: var(--s3);
+  border-bottom: 1px dashed var(--line-strong);
+}
+.bill .kicker {
+  display: block;
+  color: var(--brand-hi);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.bill.placed .kicker {
+  color: var(--ok);
+}
+.bill-top strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.bill .eta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: var(--r-full);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.bill-items {
+  padding: var(--s3) 0;
+}
+.bill-row {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  gap: var(--s2);
+  align-items: baseline;
+  padding: 3px 0;
+  font-size: 14px;
+}
+.bill-row .q {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.bill-row .n {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bill-row .p {
+  text-align: right;
+  white-space: nowrap;
+}
+.bill-row.sub {
+  grid-template-columns: 1fr auto;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.bill-extras {
+  padding: var(--s2) 0;
+  border-top: 1px dashed var(--line);
+}
+
+.bill-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-top: var(--s3);
+  border-top: 1px dashed var(--line-strong);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.bill-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin-top: var(--s3);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-sm);
+  background: var(--warn-wash);
+  color: #fde68a;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.bill-warn svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.bill-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s3);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.bill-foot b {
+  color: var(--text);
+  font-weight: 600;
+}
+.bill-foot code {
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+.bill.placed .bill-foot {
+  color: var(--ok);
+}
+
+/* ==========================================================================
    Tool trace
    ========================================================================== */
 

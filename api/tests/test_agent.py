@@ -182,3 +182,59 @@ class TestGuardrailTextDoesNotCoachDamage:
 
         texts = " ".join(self._strings_sent_to_the_model(cart)).lower()
         assert "single order cannot span two restaurants" in texts
+
+
+class TestSwapConsent:
+    """"Swap that for X" is the user asking, not a question to ask back.
+
+    The swap chips in the web app send exactly this sentence. With the cart
+    consent rule in place and nothing reading the sentence, clicking a chip
+    produced "shall I drop the dosa?" - turning a one-click affordance into
+    a dead end and making the user say the same thing twice.
+    """
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "swap that for the Pani Puri (Regular) from Urban Junction 109",
+            "swap it for the Kadai Paneer",
+            "replace that with the chole bhature",
+            "change that to a dosa",
+            "get me the chole bhature instead",
+            "start over with a biryani",
+        ],
+    )
+    def test_explicit_replacement_is_recognised(self, text):
+        from app.agent.gating import states_cart_replacement
+
+        assert states_cart_replacement(text)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "I would rather have a dosa",   # a preference, not an instruction
+            "add a dosa",
+            "what else do you have",
+            "something spicy under 300",
+            "yes",
+            "make it two",
+            "",
+        ],
+    )
+    def test_everything_else_still_has_to_ask(self, text):
+        from app.agent.gating import states_cart_replacement
+
+        assert not states_cart_replacement(text)
+
+    def test_consent_reaches_clear_cart(self):
+        sent = _send(_Block("clear_cart", {}), discard_ok=True)
+        assert sent["confirm_discard"] is True
+
+    def test_without_the_sentence_the_flag_is_untouched(self):
+        """The guardrail's default has to survive this feature."""
+        sent = _send(_Block("clear_cart", {}), discard_ok=False)
+        assert "confirm_discard" not in sent
+
+    def test_consent_does_not_leak_to_other_tools(self):
+        sent = _send(_Block("add_to_cart", {"dish_id": "D1"}), discard_ok=True)
+        assert "confirm_discard" not in sent

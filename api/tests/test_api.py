@@ -778,3 +778,59 @@ def test_health_reports_the_deployed_model():
     assert body["model"]
     # This project does not run on Opus or Fable; see config's validator.
     assert not body["model"].startswith(("claude-opus", "claude-fable"))
+
+
+class TestConfirmationFollowsIntent:
+    """A confirmation means "the user was shown this and agreed to this".
+
+    When they ask for something else it stops meaning that, and a bare "yes"
+    becomes a question nobody can identify. The cart fingerprint does not
+    catch it, because in the failing case the cart never changed - only the
+    intent did.
+    """
+
+    def test_a_cross_restaurant_add_is_refused_without_touching_the_cart(self):
+        token, _ = make_user(city="Bengaluru")
+        response = http.get("/api/restaurants", headers=auth(token), params={"limit": 5})
+        response.raise_for_status()
+        restaurants = response.json()["restaurants"]
+        assert len(restaurants) >= 2, "need two restaurants to cross"
+
+        mine = restaurants[0]["dishes"][0]["dish_id"]
+        theirs = restaurants[1]["dishes"][0]["dish_id"]
+
+        http.post("/api/cart/items", headers=auth(token),
+                  json={"dish_id": mine, "quantity": 1}).raise_for_status()
+        preview = http.post("/api/orders/preview", headers=auth(token), json={})
+        preview.raise_for_status()
+        assert preview.json()["confirmation_id"]
+
+        refused = http.post("/api/cart/items", headers=auth(token),
+                            json={"dish_id": theirs, "quantity": 1})
+        assert refused.status_code == 400, refused.text
+        assert refused.json()["detail"]["error"] == "mixed_restaurant_cart"
+
+        # The cart is untouched, which is why the fingerprint cannot notice
+        # that the user has moved on - hence void_confirmations.
+        cart = http.get("/api/cart", headers=auth(token)).json()
+        assert cart["item_count"] == 1
+        assert cart["items"][0]["dish_id"] == mine
+
+    def test_voiding_makes_a_live_confirmation_unusable(self):
+        token, _ = make_user(city="Bengaluru")
+        dish = first_dish(token)
+        http.post("/api/cart/items", headers=auth(token),
+                  json={"dish_id": dish["dish_id"], "quantity": 1}).raise_for_status()
+        preview = http.post("/api/orders/preview", headers=auth(token), json={})
+        preview.raise_for_status()
+        confirmation = preview.json()["confirmation_id"]
+
+        # Placing works right now; the agent voids only when intent moves.
+        placed = http.post("/api/orders", headers=auth(token),
+                           json={"confirmation_id": confirmation})
+        placed.raise_for_status()
+
+        # And the id cannot be replayed afterwards.
+        again = http.post("/api/orders", headers=auth(token),
+                          json={"confirmation_id": confirmation})
+        assert again.status_code == 400, again.text

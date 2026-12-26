@@ -422,6 +422,42 @@ pre,
   color: var(--text-3);
 }
 
+.thinking {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+  color: var(--text-3);
+  font-size: 14px;
+}
+.thinking .pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand);
+  animation: pulse 1.3s var(--ease) infinite;
+}
+@keyframes pulse {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+.thinking .secs {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+.thinking .why {
+  width: 100%;
+  color: var(--text-3);
+  font-size: 12.5px;
+  opacity: 0.8;
+}
+
 .caret {
   display: inline-block;
   width: 7px;

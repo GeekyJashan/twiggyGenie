@@ -19,6 +19,7 @@ import { ToolTrace } from "./components/ToolTrace";
 import { Icon } from "./components/Icon";
 import { Markdown } from "./components/Markdown";
 import { Bill, billFromCalls } from "./components/Bill";
+import { Thinking } from "./components/Thinking";
 
 interface Turn {
   role: "user" | "genie";
@@ -26,6 +27,8 @@ interface Turn {
   calls: ToolCall[];
   gate?: { should_ask: boolean; reason: string; place_order_offered: boolean };
   streaming?: boolean;
+  /** When the request went out, so the wait can be narrated honestly. */
+  startedAt?: number;
 }
 
 const SUGGESTIONS = [
@@ -128,7 +131,7 @@ export default function App() {
     setTurns((prev) => [
       ...prev,
       { role: "user", text: message, calls: [] },
-      { role: "genie", text: "", calls: [], streaming: true },
+      { role: "genie", text: "", calls: [], streaming: true, startedAt: Date.now() },
     ]);
 
     const patch = (fn: (turn: Turn) => Turn) =>
@@ -276,7 +279,9 @@ export default function App() {
                     </div>
                     <div className="prose">
                       <Markdown text={turn.text} />
-                      {turn.streaming && !turn.text && <span className="caret" />}
+                      {turn.streaming && !turn.text && (
+                        <Thinking startedAt={turn.startedAt ?? Date.now()} />
+                      )}
                     </div>
                     {turn.role === "genie" && (
                       <>

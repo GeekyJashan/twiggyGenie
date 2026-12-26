@@ -51,6 +51,7 @@ from app.schemas import (
     CartOut,
     DishOut,
     MenuOut,
+    OrderHistoryOut,
     OrderOut,
     PreferencesOut,
     PreviewOut,
@@ -670,6 +671,34 @@ async def place_order(
         out = order_out(payload)
         await ctx.record(out)
         return out
+
+
+@server.tool(
+    name="list_orders",
+    annotations=_hints(read_only=True, idempotent=True),
+    title="This user's past orders",
+    description=(
+        "The orders this user has already placed, newest first, with their "
+        "items, totals and current status.\n\n"
+        "Use it for \"what did I order last time\", \"my past orders\", "
+        "\"order the usual again\", or whenever you need an order_id - "
+        "track_order and cancel_order both need one and the user will not "
+        "know it.\n\n"
+        "Reordering is not a shortcut past the rules: add the dishes to the "
+        "cart and preview as normal, because a dish they ordered last month "
+        "may now break their diet or allergens and will be refused."
+    ),
+)
+async def list_orders(
+    limit: Annotated[
+        int,
+        Field(default=10, ge=1, le=25, description="How many recent orders to return."),
+    ] = 10,
+) -> OrderHistoryOut:
+    async with _guarded("list_orders") as ctx:
+        payloads = await order_service.history(ctx.session, ctx.user.id, limit=limit)
+        orders = [order_out(p) for p in payloads]
+        return OrderHistoryOut(orders=orders, order_count=len(orders))
 
 
 @server.tool(

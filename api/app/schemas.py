@@ -229,6 +229,18 @@ class OrderOut(BaseModel):
     timeline: list[TimelineEventOut] = Field(default_factory=list)
 
 
+class OrderHistoryOut(BaseModel):
+    """What this user has ordered before.
+
+    A list rather than a bare array so the agent gets the count without
+    walking it, and so "nothing yet" is stateable rather than inferred from
+    an empty list.
+    """
+
+    orders: list[OrderOut] = Field(default_factory=list)
+    order_count: int = 0
+
+
 # --------------------------------------------------------------------------
 # REST request bodies
 # --------------------------------------------------------------------------

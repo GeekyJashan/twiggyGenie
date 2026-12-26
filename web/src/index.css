@@ -380,11 +380,42 @@ pre,
   letter-spacing: 0.01em;
 }
 .msg .prose {
-  white-space: pre-wrap;
   word-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+/* Markdown now produces real blocks, so pre-wrap is gone and spacing comes
+   from the elements themselves. */
+.msg .prose > * + * {
+  margin-top: 0.65em;
+}
+.msg .prose p {
+  margin: 0;
 }
 .msg .prose strong {
-  font-weight: 600;
+  font-weight: 650;
+  color: #fff;
+}
+.msg .prose em {
+  font-style: italic;
+  color: var(--text-2);
+}
+.msg .prose code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--brand-hi);
+  font-size: 0.88em;
+}
+.msg .prose ul,
+.msg .prose ol {
+  margin: 0;
+  padding-left: 1.15em;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.msg .prose li::marker {
+  color: var(--text-3);
 }
 
 .caret {

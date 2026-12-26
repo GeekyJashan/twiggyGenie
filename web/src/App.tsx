@@ -17,6 +17,7 @@ import { Auth } from "./components/Auth";
 import { ProfilePanel } from "./components/ProfilePanel";
 import { ToolTrace } from "./components/ToolTrace";
 import { Icon } from "./components/Icon";
+import { Markdown } from "./components/Markdown";
 
 interface Turn {
   role: "user" | "genie";
@@ -265,7 +266,7 @@ export default function App() {
                       {turn.role === "genie" ? "Genie" : "You"}
                     </div>
                     <div className="prose">
-                      {turn.text}
+                      <Markdown text={turn.text} />
                       {turn.streaming && !turn.text && <span className="caret" />}
                     </div>
                     {turn.role === "genie" && (

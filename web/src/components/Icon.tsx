@@ -23,7 +23,10 @@ export type Name =
   | "clock"
   | "user"
   | "menu"
-  | "plus";
+  | "plus"
+  | "mic"
+  | "speaker"
+  | "muted";
 
 const PATHS: Record<Name, React.ReactNode> = {
   sparkle: (
@@ -38,6 +41,24 @@ const PATHS: Record<Name, React.ReactNode> = {
   user: <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 11a4 4 0 100-8 4 4 0 000 8z" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  mic: (
+    <>
+      <path d="M12 2a3 3 0 00-3 3v7a3 3 0 006 0V5a3 3 0 00-3-3z" />
+      <path d="M19 10v2a7 7 0 01-14 0v-2M12 19v3" />
+    </>
+  ),
+  speaker: (
+    <>
+      <path d="M11 5L6 9H2v6h4l5 4V5z" />
+      <path d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13" />
+    </>
+  ),
+  muted: (
+    <>
+      <path d="M11 5L6 9H2v6h4l5 4V5z" />
+      <path d="M22 9l-6 6M16 9l6 6" />
+    </>
+  ),
 };
 
 export function Icon({ name, size = 16, className }: Props) {

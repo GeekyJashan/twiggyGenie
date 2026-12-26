@@ -22,7 +22,7 @@ import { Markdown } from "./components/Markdown";
 import { Bill, billFromCalls } from "./components/Bill";
 import { Thinking } from "./components/Thinking";
 import { Alternatives, alternativesFromCalls } from "./components/Alternatives";
-import { SessionMenu } from "./components/SessionMenu";
+import { Sidebar } from "./components/Sidebar";
 import { SessionMeta, TurnMeta, type TurnMetrics } from "./components/TurnMeta";
 import {
   activeSession,
@@ -73,6 +73,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [cart, setCart] = useState<Cart | null>(null);
   const [order, setOrder] = useState<Order | null>(null);
+  // Only meaningful below 1000px, where the rail collapses into a drawer.
+  const [railOpen, setRailOpen] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -312,208 +314,219 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="wordmark">
-          <span className="dot">
-            <Icon name="sparkle" size={14} />
-          </span>
-          Twiggy <em>Genie</em>
-        </div>
-        <div className="chips">
-          <span className="chip diet">{profile.diet}</span>
-          {profile.allergens.map((a) => (
-            <span className="chip allergen" key={a}>
-              no {a.replace("_", " ")}
-            </span>
-          ))}
-          <span className="chip">{profile.city}</span>
-        </div>
-        <div className="spacer" />
-        <SessionMenu
-          sessions={sessions}
-          activeId={activeId}
-          onSwitch={(id) => apply(switchTo(id))}
-          onNewChat={() => void beginNewChat()}
-          onAddAccount={() => setStartingNew(true)}
-          onForget={(id) => apply(forgetSession(id))}
-        />
-        <button className="ghost" onClick={reset}>
-          <Icon name="user" size={14} />
-          Sign out
-        </button>
-      </header>
+      <Sidebar
+        sessions={sessions}
+        activeId={activeId}
+        profile={profile}
+        open={railOpen}
+        onClose={() => setRailOpen(false)}
+        onSwitch={(id) => {
+          apply(switchTo(id));
+          setRailOpen(false);
+        }}
+        onNewChat={() => {
+          void beginNewChat();
+          setRailOpen(false);
+        }}
+        onAddAccount={() => setStartingNew(true)}
+        onForget={(id) => apply(forgetSession(id))}
+        onSignOut={reset}
+      />
 
-      <div className="columns">
-        <main className="chat">
-          <div className="messages">
-            <div className="stack">
-              {turns.length === 0 && (
-                <div className="hello">
-                  <span className="orb">
-                    <Icon name="sparkle" size={22} />
-                  </span>
-                  <h2>What are you hungry for?</h2>
-                  <p>
-                    Your {profile.diet} diet
-                    {profile.allergens.length > 0 &&
-                      ` and ${profile.allergens.join(", ")} allergy`}{" "}
-                    {profile.allergens.length > 0 ? "are" : "is"} applied to
-                    everything I search — enforced on the server, not by a prompt.
-                  </p>
-                </div>
-              )}
+      <div className="main">
+        <header className="topbar">
+          <button
+            className="ghost rail-toggle"
+            aria-label="Show conversations"
+            onClick={() => setRailOpen(true)}
+          >
+            <Icon name="menu" size={16} />
+          </button>
+          <span className="enforced">Enforced for you</span>
+          <div className="chips">
+            <span className="chip diet">{profile.diet}</span>
+            {profile.allergens.map((a) => (
+              <span className="chip allergen" key={a}>
+                no {a.replace("_", " ")}
+              </span>
+            ))}
+            <span className="chip">{profile.city}</span>
+          </div>
+          <div className="spacer" />
+        </header>
 
-              {turns.map((turn, index) => (
-                <article className={`msg ${turn.role}`} key={index}>
-                  <div className="avatar">
-                    {turn.role === "genie" ? <Icon name="sparkle" size={14} /> : "You"[0]}
+        <div className="columns">
+          <main className="chat">
+            <div className={`messages ${turns.length === 0 ? "empty" : ""}`}>
+              <div className="stack">
+                {turns.length === 0 && (
+                  <div className="hello">
+                    <span className="orb">
+                      <Icon name="sparkle" size={22} />
+                    </span>
+                    <h2>What are you hungry for?</h2>
+                    <p>
+                      Your {profile.diet} diet
+                      {profile.allergens.length > 0 &&
+                        ` and ${profile.allergens.join(", ")} allergy`}{" "}
+                      {profile.allergens.length > 0 ? "are" : "is"} applied to
+                      everything I search — enforced on the server, not by a prompt.
+                    </p>
                   </div>
-                  <div className="body">
-                    <div className="who">
-                      {turn.role === "genie" ? "Genie" : "You"}
+                )}
+
+                {turns.map((turn, index) => (
+                  <article className={`msg ${turn.role}`} key={index}>
+                    <div className="avatar">
+                      {turn.role === "genie" ? <Icon name="sparkle" size={14} /> : "You"[0]}
                     </div>
-                    <div className="prose">
-                      <Markdown text={turn.text} />
-                      {turn.streaming && !turn.text && (
-                        <Thinking startedAt={turn.startedAt ?? Date.now()} />
+                    <div className="body">
+                      <div className="who">
+                        {turn.role === "genie" ? "Genie" : "You"}
+                      </div>
+                      <div className="prose">
+                        <Markdown text={turn.text} />
+                        {turn.streaming && !turn.text && (
+                          <Thinking startedAt={turn.startedAt ?? Date.now()} />
+                        )}
+                      </div>
+                      {turn.role === "genie" && (
+                        <>
+                          {(() => {
+                            const bill = billFromCalls(turn.calls);
+                            if (!bill) return null;
+                            // Only offer swaps while the order is still a
+                            // preview - once it is placed, swapping is a new
+                            // order, not an edit.
+                            const placed = Boolean(bill.order_id);
+                            const inCart = new Set(bill.items.map((i) => i.dish_id));
+                            const alts = placed
+                              ? []
+                              : alternativesFromCalls(turn.calls, inCart);
+                            return (
+                              <>
+                                <Bill data={bill} />
+                                <Alternatives
+                                  items={alts}
+                                  disabled={busy}
+                                  onPick={(alt) =>
+                                    void send(
+                                      `swap that for the ${alt.name} from ${alt.restaurant}`,
+                                    )
+                                  }
+                                />
+                              </>
+                            );
+                          })()}
+                          <ToolTrace calls={turn.calls} gate={turn.gate} />
+                          {turn.metrics && <TurnMeta m={turn.metrics} />}
+                        </>
                       )}
                     </div>
-                    {turn.role === "genie" && (
-                      <>
-                        {(() => {
-                          const bill = billFromCalls(turn.calls);
-                          if (!bill) return null;
-                          // Only offer swaps while the order is still a
-                          // preview - once it is placed, swapping is a new
-                          // order, not an edit.
-                          const placed = Boolean(bill.order_id);
-                          const inCart = new Set(bill.items.map((i) => i.dish_id));
-                          const alts = placed
-                            ? []
-                            : alternativesFromCalls(turn.calls, inCart);
-                          return (
-                            <>
-                              <Bill data={bill} />
-                              <Alternatives
-                                items={alts}
-                                disabled={busy}
-                                onPick={(alt) =>
-                                  void send(
-                                    `swap that for the ${alt.name} from ${alt.restaurant}`,
-                                  )
-                                }
-                              />
-                            </>
-                          );
-                        })()}
-                        <ToolTrace calls={turn.calls} gate={turn.gate} />
-                        {turn.metrics && <TurnMeta m={turn.metrics} />}
-                      </>
-                    )}
+                  </article>
+                ))}
+                <div ref={bottom} />
+              </div>
+            </div>
+
+            <div className="composer">
+              <div className="inner">
+                {cart && cart.items.length > 0 && (
+                  <div className="cartbar">
+                    <span className="count">{cart.item_count}</span>
+                    <span className="where">
+                      {cart.restaurant_name ?? "Cart"}
+                      {cart.eta_minutes != null && ` · ${cart.eta_minutes} min`}
+                    </span>
+                    <span className="sum">₹{cart.total}</span>
                   </div>
-                </article>
-              ))}
-              <div ref={bottom} />
-            </div>
-          </div>
-
-          <div className="composer">
-            <div className="inner">
-              {cart && cart.items.length > 0 && (
-                <div className="cartbar">
-                  <span className="count">{cart.item_count}</span>
-                  <span className="where">
-                    {cart.restaurant_name ?? "Cart"}
-                    {cart.eta_minutes != null && ` · ${cart.eta_minutes} min`}
-                  </span>
-                  <span className="sum">₹{cart.total}</span>
-                </div>
-              )}
-              {turns.length === 0 && (
-                <div className="prompts">
-                  {SUGGESTIONS.map((s) => (
-                    <button key={s} onClick={() => void send(s)} disabled={busy}>
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <form
-                className="inputbar"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void send(draft);
-                }}
-              >
-                <textarea
-                  ref={input}
-                  rows={1}
-                  value={draft}
-                  onChange={(e) => {
-                    setDraft(e.target.value);
-                    autoGrow(e.target);
+                )}
+                {turns.length === 0 && (
+                  <div className="prompts">
+                    {SUGGESTIONS.map((s) => (
+                      <button key={s} onClick={() => void send(s)} disabled={busy}>
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <form
+                  className="inputbar"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void send(draft);
                   }}
-                  onKeyDown={(e) => {
-                    // Enter sends; Shift+Enter is a newline, as in every
-                    // chat app people already know.
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      void send(draft);
-                    }
-                  }}
-                  placeholder="Order something, or say yes to confirm…"
-                  disabled={busy}
-                  aria-label="Message Genie"
-                  autoFocus
-                />
-                <button
-                  className="primary send"
-                  type="submit"
-                  disabled={busy || !draft.trim()}
-                  aria-label="Send message"
-                  title="Send"
                 >
-                  <Icon name="send" size={15} />
-                </button>
-              </form>
-              <p className="hint">
-                Enter to send · Shift + Enter for a new line
-              </p>
+                  <textarea
+                    ref={input}
+                    rows={1}
+                    value={draft}
+                    onChange={(e) => {
+                      setDraft(e.target.value);
+                      autoGrow(e.target);
+                    }}
+                    onKeyDown={(e) => {
+                      // Enter sends; Shift+Enter is a newline, as in every
+                      // chat app people already know.
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        void send(draft);
+                      }
+                    }}
+                    placeholder="Order something, or say yes to confirm…"
+                    disabled={busy}
+                    aria-label="Message Genie"
+                    autoFocus
+                  />
+                  <button
+                    className="primary send"
+                    type="submit"
+                    disabled={busy || !draft.trim()}
+                    aria-label="Send message"
+                    title="Send"
+                  >
+                    <Icon name="send" size={15} />
+                  </button>
+                </form>
+                <p className="hint">
+                  Enter to send · Shift + Enter for a new line
+                </p>
+              </div>
             </div>
-          </div>
-        </main>
+          </main>
 
-        <aside className="side">
-          <SessionMeta
-            turns={turns.filter((t) => t.role === "genie" && t.metrics).length}
-            toolCalls={turns.reduce(
-              (n, t) => n + (t.metrics?.toolCalls ?? 0),
-              0,
-            )}
-            costUsd={turns.reduce((n, t) => n + (t.metrics?.costUsd ?? 0), 0)}
-            costInr={turns.reduce((n, t) => n + (t.metrics?.costInr ?? 0), 0)}
-            model={
-              turns.findLast?.((t) => t.metrics)?.metrics?.servedModel ??
-              turns.find((t) => t.metrics)?.metrics?.model ??
-              ""
-            }
-          />
-          <CartPanel cart={cart} />
-          <OrderPanel order={order} onCancel={doCancel} />
-          <ProfilePanel
-            profile={profile}
-            token={token}
-            onUpdated={(next) => {
-              setProfile(next);
-              // Keep the stored session in step, so the switcher shows the
-              // edited diet rather than the one it was created with.
-              if (activeId) {
-                saveSession(activeId, { profile: next });
-                setSessions(loadSessions());
+          <aside className="side">
+            <SessionMeta
+              turns={turns.filter((t) => t.role === "genie" && t.metrics).length}
+              toolCalls={turns.reduce(
+                (n, t) => n + (t.metrics?.toolCalls ?? 0),
+                0,
+              )}
+              costUsd={turns.reduce((n, t) => n + (t.metrics?.costUsd ?? 0), 0)}
+              costInr={turns.reduce((n, t) => n + (t.metrics?.costInr ?? 0), 0)}
+              model={
+                turns.findLast?.((t) => t.metrics)?.metrics?.servedModel ??
+                turns.find((t) => t.metrics)?.metrics?.model ??
+                ""
               }
-            }}
-          />
-        </aside>
+            />
+            <CartPanel cart={cart} />
+            <OrderPanel order={order} onCancel={doCancel} />
+            <ProfilePanel
+              profile={profile}
+              token={token}
+              onUpdated={(next) => {
+                setProfile(next);
+                // Keep the stored session in step, so the switcher shows the
+                // edited diet rather than the one it was created with.
+                if (activeId) {
+                  saveSession(activeId, { profile: next });
+                  setSessions(loadSessions());
+                }
+              }}
+            />
+          </aside>
+        </div>
       </div>
     </div>
   );

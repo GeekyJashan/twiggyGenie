@@ -997,6 +997,12 @@ pre,
   border-left: 1px solid var(--line);
   background: var(--surface);
 }
+/* Flex items shrink before the column scrolls, which clipped the bottom row
+   off each card - the cart's total, of all things. Let them keep their
+   height and let the panel scroll instead. */
+.side > * {
+  flex-shrink: 0;
+}
 
 .card {
   border: 1px solid var(--line);

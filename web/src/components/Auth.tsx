@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { createDemoUser, login, signup, type Diet, type Profile } from "../api";
+import { Icon } from "./Icon";
 
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 const ALLERGENS = ["dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish"];
@@ -76,34 +77,43 @@ export function Auth({
   const needsProfile = mode !== "login";
 
   return (
-    <div className="setup">
-      <div className="card">
-        <h3>
-          <span>Twiggy</span>
-          <span className="dim" style={{ fontWeight: 400 }}>
-            {mode === "login" ? "Welcome back" : "Order with Genie"}
+    <div className="auth">
+      <div className="auth-card">
+        <div className="auth-head">
+          <span className="orb">
+            <Icon name="sparkle" size={20} />
           </span>
-        </h3>
+          <h1>Twiggy Genie</h1>
+          <p>
+            {mode === "login"
+              ? "Welcome back."
+              : mode === "demo"
+                ? "A throwaway account, no password."
+                : "Order food by just saying what you want."}
+          </p>
+        </div>
 
-        <div className="tabs">
+        <div className="tabs" role="tablist">
           {(["signup", "login", "demo"] as Mode[]).map((m) => (
             <button
               key={m}
               type="button"
+              role="tab"
+              aria-selected={mode === m}
               className={mode === m ? "on" : ""}
               onClick={() => {
                 setMode(m);
                 setError("");
               }}
             >
-              {m === "signup" ? "Sign up" : m === "login" ? "Log in" : "Quick demo"}
+              {m === "signup" ? "Sign up" : m === "login" ? "Log in" : "Demo"}
             </button>
           ))}
         </div>
 
-        <form className="inner" onSubmit={submit}>
+        <form className="auth-body" onSubmit={submit}>
           {mode === "demo" && (
-            <p className="dim" style={{ margin: 0, fontSize: 13 }}>
+            <p className="note">
               Creates a throwaway account with no password — the same{" "}
               <code>/api/eval/token</code> endpoint the automated tests use.
             </p>
@@ -128,9 +138,7 @@ export function Auth({
                 <input
                   id="password"
                   type="password"
-                  autoComplete={
-                    mode === "signup" ? "new-password" : "current-password"
-                  }
+                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
                   required
                   minLength={8}
                   value={password}
@@ -155,34 +163,23 @@ export function Auth({
 
           {needsProfile && (
             <>
-              <div className="field">
-                <label htmlFor="diet">Diet</label>
-                <select
-                  id="diet"
-                  value={diet}
-                  onChange={(e) => setDiet(e.target.value as Diet)}
-                >
-                  {DIETS.map((d) => (
-                    <option key={d.value} value={d.value}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="field">
-                <label htmlFor="city">City</label>
-                <select
-                  id="city"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                >
-                  {CITIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                <div className="field">
+                  <label htmlFor="diet">Diet</label>
+                  <select id="diet" value={diet} onChange={(e) => setDiet(e.target.value as Diet)}>
+                    {DIETS.map((d) => (
+                      <option key={d.value} value={d.value}>{d.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="city">City</label>
+                  <select id="city" value={city} onChange={(e) => setCity(e.target.value)}>
+                    {CITIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               {mode === "signup" && (
@@ -204,6 +201,7 @@ export function Auth({
                     <button
                       key={a}
                       type="button"
+                      aria-pressed={allergens.includes(a)}
                       className={allergens.includes(a) ? "on" : ""}
                       onClick={() =>
                         setAllergens((current) =>
@@ -220,7 +218,7 @@ export function Auth({
               </div>
 
               <div className="field">
-                <label htmlFor="budget">Usual budget (Rs)</label>
+                <label htmlFor="budget">Usual budget (₹)</label>
                 <input
                   id="budget"
                   inputMode="numeric"
@@ -229,8 +227,8 @@ export function Auth({
                 />
               </div>
 
-              <p className="dim" style={{ margin: 0, fontSize: 12.5 }}>
-                Your diet and allergens are enforced on the server, not by the
+              <p className="note">
+                Diet and allergens are enforced on the server, not by the
                 prompt. Genie cannot add a dish that breaks them.
               </p>
             </>
@@ -238,7 +236,7 @@ export function Auth({
 
           {error && <div className="err-text">{error}</div>}
 
-          <button className="primary" type="submit" disabled={busy}>
+          <button className="primary" type="submit" disabled={busy} style={{ minHeight: 42 }}>
             {busy
               ? "…"
               : mode === "login"

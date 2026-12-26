@@ -383,17 +383,17 @@ pre,
   word-wrap: break-word;
   overflow-wrap: anywhere;
 }
-/* Markdown now produces real blocks, so pre-wrap is gone and spacing comes
-   from the elements themselves. Zero the browser defaults first, then add
-   the gap - the reverse order lets `p { margin: 0 }` silently win and
-   collapses every paragraph together. */
+/* Markdown produces real blocks, so spacing comes from the elements.
+   The gap lives on the element selectors rather than on `> * + *`: the
+   universal selector contributes no specificity, so `.msg .prose > * + *`
+   is (0,2,0) and loses to `.msg .prose p` at (0,2,1) whatever the order. */
 .msg .prose p,
 .msg .prose ul,
 .msg .prose ol {
-  margin: 0;
+  margin: 0 0 0.7em;
 }
-.msg .prose > * + * {
-  margin-top: 0.7em;
+.msg .prose > *:last-child {
+  margin-bottom: 0;
 }
 .msg .prose strong {
   font-weight: 650;

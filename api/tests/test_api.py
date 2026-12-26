@@ -662,3 +662,13 @@ class TestPreferences:
             ]
             == 0
         )
+
+
+def test_health_reports_the_deployed_model():
+    """'Which model is actually deployed?' must be answerable without
+    credentials for the host's dashboard."""
+    body = httpx.get(f"{BASE_URL}/health", timeout=TIMEOUT).json()
+    assert body["status"] == "ok"
+    assert body["model"]
+    # This project does not run on Opus or Fable; see config's validator.
+    assert not body["model"].startswith(("claude-opus", "claude-fable"))

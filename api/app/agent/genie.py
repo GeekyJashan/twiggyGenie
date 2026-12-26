@@ -72,6 +72,10 @@ class TurnResult:
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
     model: str = ""
+    #: What the API reported actually serving. Configured and served can
+    #: differ - an alias resolving to a dated snapshot, or a fallback - so
+    #: this is the honest answer to "which model ran this?".
+    served_model: str = ""
     latency_ms: int = 0
     gate_reason: str = ""
     asked_clarifying_question: bool = False
@@ -87,6 +91,7 @@ class TurnResult:
             "tool_calls": self.tool_calls,
             "usage": self.usage.to_dict(self.model),
             "model": self.model,
+            "served_model": self.served_model or self.model,
             "latency_ms": self.latency_ms,
             "gate_reason": self.gate_reason,
             "asked_clarifying_question": self.asked_clarifying_question,
@@ -341,6 +346,7 @@ class Genie:
                 response = await stream.get_final_message()
 
             result.usage.add(response.usage)
+            result.served_model = getattr(response, "model", "") or result.served_model
             # Append the whole content list, so thinking blocks survive.
             messages.append({"role": "assistant", "content": response.content})
 
@@ -469,4 +475,5 @@ class Genie:
             response = await stream.get_final_message()
 
         result.usage.add(response.usage)
+        result.served_model = getattr(response, "model", "") or result.served_model
         result.reply = "".join(b.text for b in response.content if b.type == "text")

@@ -104,7 +104,22 @@ app.include_router(genie.router)
 
 @app.get("/health", tags=["meta"])
 async def health() -> dict:
-    return {"status": "ok", "service": "twiggy", "mcp": "/mcp"}
+    """Liveness plus the configuration worth checking from outside.
+
+    The model is here because "which model is actually deployed?" is otherwise
+    only answerable by reading the host's env vars, which needs credentials
+    the person asking usually does not have.
+    """
+    return {
+        "status": "ok",
+        "service": "twiggy",
+        "mcp": "/mcp",
+        "model": settings.genie_model,
+        "agent_configured": bool(settings.anthropic_api_key),
+        "max_agent_steps": settings.genie_max_steps,
+        "enforce_open_hours": settings.enforce_open_hours,
+        "simulator_speedup": settings.simulator_speedup,
+    }
 
 
 @app.get("/", tags=["meta"])

@@ -62,6 +62,12 @@ export function OrderPanel({
                       {new Date(event.at).toLocaleTimeString([], {
                         hour: "2-digit",
                         minute: "2-digit",
+                        // Seconds matter here: the simulator runs the
+                        // lifecycle at 60x, so a 27-minute delivery finishes
+                        // in 27 seconds. To the minute, every step lands on
+                        // the same stamp and the timeline reads as though
+                        // nothing progressed.
+                        second: "2-digit",
                       })}
                     </span>
                   )}

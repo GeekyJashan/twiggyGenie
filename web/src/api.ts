@@ -50,6 +50,7 @@ export interface Order {
   eta_minutes: number;
   minutes_remaining: number;
   cancellable: boolean;
+  placed_at?: string;
   timeline: { status: string; note: string; at: string }[];
 }
 
@@ -164,9 +165,11 @@ export async function clearCart(token: string): Promise<Cart> {
   );
 }
 
-export async function getOrders(token: string) {
+export async function getOrders(token: string, limit = 10) {
   return json<Order[]>(
-    await fetch(`${API_BASE}/api/orders`, { headers: authHeaders(token) }),
+    await fetch(`${API_BASE}/api/orders?limit=${limit}`, {
+      headers: authHeaders(token),
+    }),
   );
 }
 

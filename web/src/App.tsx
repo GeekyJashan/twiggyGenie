@@ -17,6 +17,7 @@ import { CartPanel } from "./components/CartPanel";
 import { OrderPanel } from "./components/OrderPanel";
 import { Auth } from "./components/Auth";
 import { ProfilePanel } from "./components/ProfilePanel";
+import { PastOrders } from "./components/PastOrders";
 import { ToolTrace } from "./components/ToolTrace";
 import { Icon } from "./components/Icon";
 import { Markdown } from "./components/Markdown";
@@ -74,6 +75,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [cart, setCart] = useState<Cart | null>(null);
   const [order, setOrder] = useState<Order | null>(null);
+  const [pastOrders, setPastOrders] = useState<Order[]>([]);
   // Only meaningful below 1000px, where the rail collapses into a drawer.
   const [railOpen, setRailOpen] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
@@ -111,6 +113,8 @@ export default function App() {
       ]);
       setCart(nextCart);
       setOrder(orders[0] ?? null);
+      // Everything after the newest one: the live order has its own card.
+      setPastOrders(orders.slice(1));
     } catch {
       /* transient */
     }
@@ -140,6 +144,7 @@ export default function App() {
     setTurns([]);
     setCart(null);
     setOrder(null);
+    setPastOrders([]);
     setStartingNew(false);
   }
 
@@ -150,6 +155,7 @@ export default function App() {
     setTurns(session ? session.turns.map((t) => ({ ...t, calls: [] })) : []);
     setCart(null);
     setOrder(null);
+    setPastOrders([]);
     setSessions(loadSessions());
   }
 
@@ -172,6 +178,7 @@ export default function App() {
     setTurns([]);
     setCart(null);
     setOrder(null);
+    setPastOrders([]);
   }
 
   /** Sign out: revoke the token on the server, then drop it locally. */
@@ -512,6 +519,17 @@ export default function App() {
           <aside className="side">
             <CartPanel cart={cart} />
             <OrderPanel order={order} onCancel={doCancel} />
+            <PastOrders
+              orders={pastOrders}
+              busy={busy}
+              onReorder={(previous) =>
+                void send(
+                  `order the ${previous.items
+                    .map((i) => i.name)
+                    .join(" and ")} from ${previous.restaurant_name} again`,
+                )
+              }
+            />
             <ProfilePanel
               profile={profile}
               token={token}

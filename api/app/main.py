@@ -8,12 +8,14 @@ web app are provably held to the same rules.
 
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app import keepwarm
 from app.config import settings
 from app.mcp_auth import BearerAuthMiddleware
 from app.mcp_server import server as mcp_server
@@ -62,7 +64,14 @@ async def lifespan(app: FastAPI):
     # The MCP session manager needs its own lifespan to run; mounting a
     # sub-app does not start it automatically.
     async with mcp_app.router.lifespan_context(mcp_app):
-        yield
+        warm = keepwarm.start()
+        try:
+            yield
+        finally:
+            if warm is not None:
+                warm.cancel()
+                with suppress(asyncio.CancelledError):
+                    await warm
 
 
 app = FastAPI(
@@ -119,6 +128,9 @@ async def health() -> dict:
         "max_agent_steps": settings.genie_max_steps,
         "enforce_open_hours": settings.enforce_open_hours,
         "simulator_speedup": settings.simulator_speedup,
+        # Visible so "is the instance being kept awake?" is answerable from
+        # the live link rather than from a workflow log.
+        "keep_warm_seconds": settings.keep_warm_seconds,
     }
 
 

@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     # orderable anywhere between 02:00 and 10:00 IST. See policy/hours.py.
     enforce_open_hours: bool = False
 
+    # Seconds between self-pings that stop Render's free tier sleeping.
+    # 0 disables it; it also stays off unless public_base_url is https, so a
+    # developer machine never runs it. See app/keepwarm.py.
+    keep_warm_seconds: int = 600
+
     # M2: ETA = prep time + distance-based travel
     delivery_speed_kmph: float = 25.0
     dispatch_overhead_minutes: int = 5

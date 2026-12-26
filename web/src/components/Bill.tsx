@@ -123,18 +123,39 @@ export function Bill({ data }: { data: BillData }) {
   );
 }
 
+//: Tools that change the cart or the order. A refusal from one of these
+//: means the turn is a recovery conversation, not an offer.
+const MUTATING = new Set([
+  "add_to_cart",
+  "update_cart_item",
+  "clear_cart",
+  "place_order",
+  "cancel_order",
+]);
+
 /**
- * Pull the bill out of a turn's tool calls.
+ * The bill to show under a reply, or null.
  *
- * A placed order wins over a preview: if both happened in one turn, the
- * order is the later, truer state. Only successful calls are considered -
- * a refused preview has no bill to show.
+ * A placed order wins over a preview: if both happened in one turn, the order
+ * is the later, truer state. Only successful calls are considered.
+ *
+ * The footer says "Reply **yes** to place it", so rendering one is a promise
+ * that "yes" places *this*. That promise broke when a mutating call was
+ * refused: Genie would re-preview the unchanged cart and ask something else
+ * entirely - "shall I drop the dosa and start fresh?" - with a bill underneath
+ * still offering the dosa. Two different questions, one word to answer them
+ * with, and the wrong reading places an order the user never wanted.
+ *
+ * So a blocked mutation suppresses the preview. A *placed* order is still
+ * shown, because that is a receipt for something that already happened rather
+ * than an offer, and the user needs to see it whatever else went wrong.
  */
 export function billFromCalls(
   calls: { name: string; ok: boolean; result: string }[],
 ): BillData | null {
   let preview: BillData | null = null;
   let placed: BillData | null = null;
+  const blocked = calls.some((c) => !c.ok && MUTATING.has(c.name));
 
   for (const call of calls) {
     if (!call.ok || !call.result) continue;
@@ -149,5 +170,5 @@ export function billFromCalls(
     if (call.name === "preview_order") preview = parsed as unknown as BillData;
     if (call.name === "place_order") placed = parsed as unknown as BillData;
   }
-  return placed ?? preview;
+  return placed ?? (blocked ? null : preview);
 }

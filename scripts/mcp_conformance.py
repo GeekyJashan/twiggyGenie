@@ -46,7 +46,7 @@ def check(label: str, ok: bool, detail: str = "") -> bool:
 
 READ_ONLY = {
     "get_profile", "get_preferences", "search_restaurants",
-    "get_menu", "view_cart", "track_order",
+    "get_menu", "view_cart", "track_order", "list_orders",
 }
 DESTRUCTIVE = {"clear_cart", "cancel_order", "update_cart_item"}
 
@@ -54,7 +54,7 @@ DESTRUCTIVE = {"clear_cart", "cancel_order", "update_cart_item"}
 async def manifest(session) -> dict:
     print("\n## Manifest")
     tools = {t.name: t for t in (await session.list_tools()).tools}
-    check("12 tools advertised", len(tools) == 12, f"{len(tools)} found")
+    check("13 tools advertised", len(tools) == 13, f"{len(tools)} found")
 
     for name, tool in sorted(tools.items()):
         ok = bool(tool.title and tool.description and tool.input_schema and tool.output_schema)
@@ -156,6 +156,7 @@ async def structured_output(session, tools) -> None:
         ("view_cart", {}),
         ("search_restaurants", {"limit": 2}),
         ("get_preferences", {}),
+        ("list_orders", {}),
     ):
         is_error, payload = tool_result(await session.call_tool(name, args))
         if is_error:

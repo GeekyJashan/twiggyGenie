@@ -736,3 +736,48 @@ def is_within_hours_now() -> bool:
     from app.policy.hours import is_within_hours
 
     return is_within_hours("10:00-23:00")
+
+
+class TestOrderHistoryIsReachable:
+    """"tell me my past orders" must not reach the toolless clarify path.
+
+    It did, and the model answered "I don't have access to your past
+    orders" - a confident falsehood about its own capabilities, for a
+    question the database can answer. Same shape as the "clear cart" bug:
+    a direct command classified as too vague, routed somewhere with no
+    tools, and narrated as an incapacity.
+    """
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "tell me my past orders",
+            "what did I order last time",
+            "show my previous orders",
+            "my order history",
+            "order history",
+            "past orders",
+            "list my recent orders",
+            "remind me what I ordered last time",
+            "what did I have last week",
+            "reorder the usual",
+            "order it again",
+            "kya order kiya tha last time",
+        ],
+    )
+    def test_history_questions_are_acted_on(self, text):
+        from app.agent.gating import needs_clarification
+
+        gate = needs_clarification(text, cart_is_empty=True, has_prior_context=False)
+        assert not gate.should_ask, f"{text!r} went to the clarify path"
+
+    @pytest.mark.parametrize(
+        "text",
+        ["something nice", "anything", "what should I eat", "hi"],
+    )
+    def test_genuinely_vague_still_asks(self, text):
+        """Widening the command vocabulary must not swallow the vague cases."""
+        from app.agent.gating import needs_clarification
+
+        gate = needs_clarification(text, cart_is_empty=True, has_prior_context=False)
+        assert gate.should_ask

@@ -55,47 +55,6 @@ export function TurnMeta({ m }: { m: TurnMetrics }) {
   );
 }
 
-/** Running total for the session, shown in the side panel. */
-export function SessionMeta({
-  turns,
-  toolCalls,
-  costUsd,
-  costInr,
-  model,
-}: {
-  turns: number;
-  toolCalls: number;
-  costUsd: number;
-  costInr: number;
-  model: string;
-}) {
-  if (!turns) return null;
-  return (
-    <section className="card">
-      <header>
-        <span>This session</span>
-        <span className="dim" style={{ textTransform: "none", letterSpacing: 0 }}>
-          {model}
-        </span>
-      </header>
-      <div className="inner">
-        <div className="line">
-          <span className="qty">Turns</span>
-          <span>{turns}</span>
-        </div>
-        <div className="line">
-          <span className="qty">Tool calls</span>
-          <span>{toolCalls}</span>
-        </div>
-        <div className="line">
-          <span className="qty">Cost</span>
-          <span>{money(costUsd, costInr)}</span>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function Dot() {
   return <span className="meta-dot">·</span>;
 }

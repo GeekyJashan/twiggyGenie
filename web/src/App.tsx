@@ -23,7 +23,7 @@ import { Bill, billFromCalls } from "./components/Bill";
 import { Thinking } from "./components/Thinking";
 import { Alternatives, alternativesFromCalls } from "./components/Alternatives";
 import { Sidebar } from "./components/Sidebar";
-import { SessionMeta, TurnMeta, type TurnMetrics } from "./components/TurnMeta";
+import { TurnMeta, type TurnMetrics } from "./components/TurnMeta";
 import {
   activeSession,
   newChat,
@@ -496,20 +496,6 @@ export default function App() {
           </main>
 
           <aside className="side">
-            <SessionMeta
-              turns={turns.filter((t) => t.role === "genie" && t.metrics).length}
-              toolCalls={turns.reduce(
-                (n, t) => n + (t.metrics?.toolCalls ?? 0),
-                0,
-              )}
-              costUsd={turns.reduce((n, t) => n + (t.metrics?.costUsd ?? 0), 0)}
-              costInr={turns.reduce((n, t) => n + (t.metrics?.costInr ?? 0), 0)}
-              model={
-                turns.findLast?.((t) => t.metrics)?.metrics?.servedModel ??
-                turns.find((t) => t.metrics)?.metrics?.model ??
-                ""
-              }
-            />
             <CartPanel cart={cart} />
             <OrderPanel order={order} onCancel={doCancel} />
             <ProfilePanel

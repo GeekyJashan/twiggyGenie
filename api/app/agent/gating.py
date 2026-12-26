@@ -76,6 +76,28 @@ def defers_to_history(text: str) -> bool:
     """Whether the request leans on what the user ordered before."""
     return any(p.search(text or "") for p in _DEFER_TO_HISTORY)
 
+#: Direct commands about the cart or an order. Short, so the word-count
+#: heuristic reads them as vague, but each one names exactly what to do -
+#: "clear cart" sent the agent down the clarify path, where it had no tools
+#: and told the user it had emptied a cart it could not touch.
+_COMMANDS = (
+    re.compile(r"\b(clear|empty|reset|wipe)\b.*\b(cart|order|basket)\b", re.I),
+    re.compile(r"\b(cart|basket)\b.*\b(clear|empty|khali)\b", re.I),
+    re.compile(r"\bstart (over|again|fresh)\b", re.I),
+    re.compile(r"\b(show|view|what.?s in|check)\b.*\b(cart|basket|order)\b", re.I),
+    re.compile(r"\b(track|where.?s)\b.*\b(order|delivery|food)\b", re.I),
+    re.compile(r"\bcancel\b.*\border\b|\border\b.*\bcancel\b", re.I),
+    re.compile(r"\b(remove|delete|drop)\b", re.I),
+    re.compile(r"\bcart khali\b|\bhata do\b|\bcancel kar do\b", re.I),
+)
+
+
+def is_command(text: str) -> bool:
+    """Whether the message is a direct instruction rather than a request for
+    a recommendation. Commands are always actionable."""
+    return any(p.search(text or "") for p in _COMMANDS)
+
+
 #: Edits that only make sense against something already on the table.
 _DELTA_PATTERNS = (
     re.compile(r"\bmake it (two|three|four|five|\d+)\b", re.I),
@@ -165,6 +187,10 @@ def needs_clarification(
     text = (message or "").strip()
     if not text:
         return Gate(True, "empty_message")
+
+    # A direct command names its own object - never send it to clarify.
+    if is_command(text):
+        return Gate(False, "direct_command")
 
     # "my usual" is vague on its face but fully actionable: the history
     # names the dish. Treated as act so the agent can offer it.

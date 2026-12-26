@@ -509,3 +509,37 @@ class TestQueryDescriptors:
         out = apply_descriptors(SearchFilters(query="spicy", min_spice=5))
         assert out.min_spice == 5, "an inferred value must not beat an explicit one"
         assert out.query is None
+
+
+class TestDirectCommands:
+    """"clear cart" was routed to the clarify path, which has no tools - and
+    the model then told the user it had emptied a cart it could not touch.
+    A command names its own object and is always actionable."""
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "clear cart",
+            "clear my cart",
+            "empty the cart",
+            "start over",
+            "show my cart",
+            "what's in my cart",
+            "track my order",
+            "cancel my order",
+            "remove the paneer",
+            "cart khali kar do",
+        ],
+    )
+    def test_commands_act(self, text):
+        from app.agent.gating import needs_clarification
+
+        gate = needs_clarification(text, cart_is_empty=False, has_prior_context=False)
+        assert not gate.should_ask, f"{text!r} must not go to the clarify path"
+
+    @pytest.mark.parametrize("text", ["something nice", "hi", "anything"])
+    def test_genuinely_vague_still_asks(self, text):
+        from app.agent.gating import needs_clarification
+
+        gate = needs_clarification(text, cart_is_empty=True, has_prior_context=False)
+        assert gate.should_ask

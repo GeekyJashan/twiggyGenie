@@ -481,6 +481,28 @@ async def update_cart_item(
 
 
 @server.tool(
+    name="clear_cart",
+    title="Empty the cart",
+    description=(
+        "Remove everything from the cart. Use this for 'clear my cart', "
+        "'start over', or before adding a dish from a different restaurant "
+        "than the one already in the cart."
+    ),
+)
+async def clear_cart(
+    idempotency_key: Annotated[str | None, Field(default=None, description=IDEMPOTENCY_HELP)] = None,
+) -> CartOut:
+    async with _guarded(
+        "clear_cart", idempotency_key=idempotency_key, request={}
+    ) as ctx:
+        if ctx.replay is not None:
+            return CartOut.model_validate(ctx.replay)
+        out = cart_out(await cart_service.clear(ctx.session, ctx.user))
+        await ctx.record(out)
+        return out
+
+
+@server.tool(
     name="view_cart",
     title="View the current cart",
     description="The user's active cart with line items, totals and delivery ETA.",

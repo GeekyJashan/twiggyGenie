@@ -76,6 +76,11 @@ export function alternativesFromCalls(
 ): Alternative[] {
   const out: Alternative[] = [];
   const seen = new Set<string>();
+  // The same dish exists at many restaurants under size variants, so an id
+  // alone does not dedupe: "Kadai Paneer (Regular)" twice reads as a bug.
+  // Keyed by base name, and since the list is sorted cheapest-first
+  // afterwards, the kept one is whichever survives that sort.
+  const byName = new Map<string, Alternative>();
 
   for (const call of calls) {
     if (call.name !== "search_restaurants" || !call.ok || !call.result) continue;
@@ -93,18 +98,30 @@ export function alternativesFromCalls(
       for (const d of (r.dishes ?? []) as Record<string, any>[]) {
         if (!d?.dish_id || inCart.has(d.dish_id) || seen.has(d.dish_id)) continue;
         seen.add(d.dish_id);
-        out.push({
+
+        const candidate: Alternative = {
           dish_id: d.dish_id,
           name: d.name,
           price: d.price,
           eta_minutes: d.eta_minutes ?? r.eta_minutes ?? null,
           restaurant: r.name,
-        });
+        };
+        const key = candidate.name.split(" (")[0].toLowerCase();
+        const held = byName.get(key);
+        if (
+          !held ||
+          candidate.price < held.price ||
+          (candidate.price === held.price &&
+            (candidate.eta_minutes ?? 999) < (held.eta_minutes ?? 999))
+        ) {
+          byName.set(key, candidate);
+        }
       }
     }
   }
 
   // Cheapest first, then fastest: the two reasons someone switches.
+  out.push(...byName.values());
   out.sort((a, b) => a.price - b.price || (a.eta_minutes ?? 0) - (b.eta_minutes ?? 0));
   return out.slice(0, 3);
 }

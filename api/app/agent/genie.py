@@ -442,7 +442,13 @@ class Genie:
         not a failure, and repeating it would only waste a round trip.
         """
         arguments = dict(block.input or {})
-        if block.name in MUTATING_TOOLS and "idempotency_key" not in arguments:
+        if block.name in MUTATING_TOOLS:
+            # Always ours, never the model's. Left to itself the model picks
+            # semantic keys like "remove_mysore_dosa", which collide the
+            # second time the user does the same action with different
+            # arguments and come back as a 409. The tool_use id is unique per
+            # call and identical across retries of that call, which is
+            # exactly what the key has to be.
             arguments["idempotency_key"] = f"genie-{block.id}"
 
         started = time.perf_counter()

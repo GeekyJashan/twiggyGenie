@@ -664,6 +664,54 @@ class TestPreferences:
         )
 
 
+class TestCartDiscardConsent:
+    """A non-empty cart cannot be emptied by a caller that has not been told to.
+
+    The agent used to do exactly this: add_to_cart refused to mix two
+    restaurants, the refusal suggested clearing the cart, and the model
+    cleared it mid-turn - losing a dish the user had chosen earlier.
+    """
+
+    def test_clearing_a_full_cart_without_consent_is_refused(self):
+        token, _ = make_user()
+        dish = first_dish(token)
+        http.post(
+            "/api/cart/items",
+            headers=auth(token),
+            json={"dish_id": dish["dish_id"], "quantity": 1},
+        ).raise_for_status()
+
+        refused = http.delete("/api/cart", headers=auth(token))
+        assert refused.status_code == 400, refused.text
+        assert refused.json()["detail"]["error"] == "cart_discard_unacknowledged"
+
+        # And the refusal is real: the dish is still there.
+        cart = http.get("/api/cart", headers=auth(token)).json()
+        assert cart["item_count"] == 1
+
+    def test_consent_clears_it(self):
+        token, _ = make_user()
+        dish = first_dish(token)
+        http.post(
+            "/api/cart/items",
+            headers=auth(token),
+            json={"dish_id": dish["dish_id"], "quantity": 1},
+        ).raise_for_status()
+
+        cleared = http.delete(
+            "/api/cart", headers=auth(token), params={"confirm_discard": "true"}
+        )
+        cleared.raise_for_status()
+        assert cleared.json()["item_count"] == 0
+
+    def test_an_empty_cart_clears_without_ceremony(self):
+        """Nothing to lose, so refusing would be pedantry."""
+        token, _ = make_user()
+        cleared = http.delete("/api/cart", headers=auth(token))
+        cleared.raise_for_status()
+        assert cleared.json()["item_count"] == 0
+
+
 def test_health_reports_the_deployed_model():
     """'Which model is actually deployed?' must be answerable without
     credentials for the host's dashboard."""

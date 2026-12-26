@@ -543,3 +543,88 @@ class TestDirectCommands:
 
         gate = needs_clarification(text, cart_is_empty=True, has_prior_context=False)
         assert gate.should_ask
+
+
+class TestCartDiscardConsent:
+    """Emptying a cart the user filled is destructive and has no undo.
+
+    This exists because the agent did it: add_to_cart refused to mix two
+    restaurants, the refusal suggested "Clear the cart first", and the model
+    obliged - in the same turn, without asking, losing a dish the user had
+    picked two turns earlier.
+    """
+
+    def test_empty_cart_clears_freely(self):
+        from app.policy import check_discard_ack
+
+        assert check_discard_ack(0, acknowledged=False) is None
+
+    def test_non_empty_cart_needs_consent(self):
+        from app.policy import check_discard_ack
+
+        violation = check_discard_ack(2, acknowledged=False)
+        assert violation is not None
+        assert violation.code == "cart_discard_unacknowledged"
+        assert violation.details["item_count"] == 2
+
+    def test_consent_lets_it_through(self):
+        from app.policy import check_discard_ack
+
+        assert check_discard_ack(2, acknowledged=True) is None
+
+    def test_refusal_does_not_suggest_clearing(self):
+        """The recovery hint is what taught the model to do this, so the hint
+        itself is under test."""
+        import inspect
+
+        from app.commerce import cart as cart_service
+
+        source = inspect.getsource(cart_service)
+        assert "Clear the cart first" not in source
+
+
+class TestStatedBudget:
+    """The cap is read from the user's words, not left to the model.
+
+    preview_order's hard budget check only fires on a cap someone passes it,
+    and the model reliably spent the number on search and forgot it at
+    preview - which left the only rule that can refuse an over-budget order
+    switched off for the entire flow.
+    """
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("order me something spicy for 600", 600),
+            ("something spicy under 300", 300),
+            ("a dessert below ₹150", 150),
+            ("max 250", 250),
+            ("upto Rs 800", 800),
+            ("budget is 350", 350),
+            ("less than 500 rupees", 500),
+            ("paneer tikka 400 ke andar", 400),
+            ("bhaiya 300 tak kuch bhej do", 300),
+            ("for 3 people under 900", 900),
+        ],
+    )
+    def test_reads_a_stated_cap(self, text, expected):
+        from app.agent.gating import stated_budget
+
+        assert stated_budget(text) == expected
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "for two please",
+            "make it for 2",
+            "I want biryani",
+            "something for 40",
+            "",
+        ],
+    )
+    def test_headcounts_and_silence_are_not_budgets(self, text):
+        """"for 2" is two people. Guessing a Rs 2 ceiling would block
+        everything, so an uncertain parse means no cap at all."""
+        from app.agent.gating import stated_budget
+
+        assert stated_budget(text) is None

@@ -20,6 +20,7 @@ import { Icon } from "./components/Icon";
 import { Markdown } from "./components/Markdown";
 import { Bill, billFromCalls } from "./components/Bill";
 import { Thinking } from "./components/Thinking";
+import { Alternatives, alternativesFromCalls } from "./components/Alternatives";
 
 interface Turn {
   role: "user" | "genie";
@@ -287,7 +288,29 @@ export default function App() {
                       <>
                         {(() => {
                           const bill = billFromCalls(turn.calls);
-                          return bill ? <Bill data={bill} /> : null;
+                          if (!bill) return null;
+                          // Only offer swaps while the order is still a
+                          // preview - once it is placed, swapping is a new
+                          // order, not an edit.
+                          const placed = Boolean(bill.order_id);
+                          const inCart = new Set(bill.items.map((i) => i.dish_id));
+                          const alts = placed
+                            ? []
+                            : alternativesFromCalls(turn.calls, inCart);
+                          return (
+                            <>
+                              <Bill data={bill} />
+                              <Alternatives
+                                items={alts}
+                                disabled={busy}
+                                onPick={(alt) =>
+                                  void send(
+                                    `swap that for the ${alt.name} from ${alt.restaurant}`,
+                                  )
+                                }
+                              />
+                            </>
+                          );
                         })()}
                         <ToolTrace calls={turn.calls} gate={turn.gate} />
                       </>

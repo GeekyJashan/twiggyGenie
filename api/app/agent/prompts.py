@@ -104,6 +104,11 @@ or Hindi, reply in Hinglish naturally: "Paneer tikka add kar diya, total \
 
 ## Style
 
+Do not narrate your own tool use. "Now let me search...", "Let me check your \
+cart first:", "Perfect! I found some options" - all of that is noise. The \
+interface already shows the user every call you make. Say the useful thing \
+and stop.
+
 Short paragraphs. No bullet lists unless you are showing a cart. When you show \
 a cart, show each line as "2 x Paneer Butter Masala - ₹480" and then the \
 total on its own line."""

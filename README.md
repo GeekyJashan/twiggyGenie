@@ -275,6 +275,28 @@ of 120 restaurants and none reaches the internet. The hints are advisory by
 MCP's definition, so they describe this server rather than constrain it —
 each rule is independently enforced below the tool boundary.
 
+## Voice ordering
+
+Press the microphone in the composer, say *"something spicy under ₹300, here
+in thirty minutes"*, and the words appear as they are recognised; the
+transcript sends itself when you stop speaking. The speaker toggle in the top
+bar reads Genie's replies back.
+
+Built on the browser's own Web Speech API — no backend, no dependency, and no
+audio leaves the page except to the browser's recogniser.
+
+- **`en-IN`, not `en-US`.** The catalogue is Indian food in Indian cities;
+  "Mysore Masala Dosa" and "paneer" survive the Indian English model, and it
+  copes with the Hinglish the app already answers in. Output picks an
+  `en-IN` voice (`Rishi` on macOS) when one exists.
+- **Only the prose is spoken.** The bill is on screen already, so tables,
+  bullets and markdown are stripped before speaking — hearing *"pipe one pipe
+  Mysore Masala Dosa pipe ₹272"* is worse than hearing nothing. `₹272`
+  becomes "272 rupees", and Indian lakh grouping (`₹1,00,000`) survives.
+- **Feature detected.** Firefox has no `SpeechRecognition`; there, the
+  microphone simply is not rendered rather than failing on click. A blocked
+  microphone says so in the composer.
+
 ## MCP tools
 
 All eleven carry typed input **and** output schemas, and the whole set is

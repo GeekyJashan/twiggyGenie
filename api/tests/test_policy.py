@@ -7,7 +7,7 @@ directly, and fast. If one of these breaks, a guardrail is gone.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -628,3 +628,111 @@ class TestStatedBudget:
         from app.agent.gating import stated_budget
 
         assert stated_budget(text) is None
+
+
+class TestKeepWarm:
+    """The self-ping must never run anywhere but a real deployment."""
+
+    @pytest.mark.parametrize(
+        "base",
+        ["http://localhost:8000", "http://127.0.0.1:8099", "", "ftp://x"],
+    )
+    def test_no_target_off_a_public_https_url(self, base, monkeypatch):
+        from app import keepwarm
+        from app.config import settings
+
+        monkeypatch.setattr(settings, "public_base_url", base)
+        assert keepwarm._target() is None
+        assert keepwarm.start() is None
+
+    def test_targets_health_on_a_deployment(self, monkeypatch):
+        from app import keepwarm
+        from app.config import settings
+
+        monkeypatch.setattr(settings, "public_base_url", "https://api.example.com/")
+        assert keepwarm._target() == "https://api.example.com/health"
+
+    def test_zero_interval_disables_it(self, monkeypatch):
+        from app import keepwarm
+        from app.config import settings
+
+        monkeypatch.setattr(settings, "public_base_url", "https://api.example.com")
+        monkeypatch.setattr(settings, "keep_warm_seconds", 0)
+        assert keepwarm.start() is None
+
+
+class TestOpenNowMatchesBehaviour:
+    """`open_now` must mean "an order would be accepted", at every hour.
+
+    It used to mean "the IST clock is inside open_hours", which is a
+    different thing: ordering is gated on the `is_open` column, not the
+    clock. Between 02:00 and 10:00 IST every restaurant therefore reported
+    `open_now: false` and then accepted the order anyway. A client reading
+    the payload and a client watching the behaviour got different answers,
+    and only one of them was right.
+    """
+
+    class _Restaurant:
+        def __init__(self, is_open=True, open_hours="10:00-23:00"):
+            self.is_open = is_open
+            self.open_hours = open_hours
+            self.name = "Test Cafe 1"
+
+    #: 03:00 IST is inside the dead window; 15:00 IST is inside every
+    #: restaurant's stated hours.
+    DEAD_WINDOW = datetime(2026, 12, 27, 3, 0, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    MIDDAY = datetime(2026, 12, 27, 15, 0, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+
+    def test_clock_and_orderability_genuinely_differ_at_night(self):
+        from app.policy.hours import is_within_hours
+
+        assert not is_within_hours("10:00-23:00", self.DEAD_WINDOW)
+        assert is_within_hours("10:00-23:00", self.MIDDAY)
+
+    def test_open_now_tracks_orderability_not_the_clock(self):
+        """The property that was broken, stated directly."""
+        from app.policy import is_orderable
+
+        assert is_orderable(self._Restaurant(is_open=True)) is True
+        assert is_orderable(self._Restaurant(is_open=False)) is False
+
+    def test_the_note_admits_the_divergence(self):
+        """Saying "closed now" while taking the order is what read as a bug."""
+        from app.policy.hours import describe_hours
+
+        note = describe_hours("10:00-23:00", self.DEAD_WINDOW, orderable=True)
+        assert "still accepting orders" in note
+        assert "closed now" not in note
+
+    def test_a_truly_closed_restaurant_still_says_closed(self):
+        from app.policy.hours import describe_hours
+
+        note = describe_hours("10:00-23:00", self.DEAD_WINDOW, orderable=False)
+        assert note == "closed now, opens 10:00"
+
+    def test_within_hours_reads_normally_in_the_day(self):
+        from app.policy.hours import describe_hours
+
+        assert describe_hours("10:00-23:00", self.MIDDAY, orderable=True) == (
+            "open until 23:00"
+        )
+
+    def test_hours_enforcement_still_works_when_switched_on(self):
+        """The flag is off by default, which must not mean the path is dead."""
+        from app.config import settings
+        from app.policy import is_orderable
+
+        restaurant = self._Restaurant(is_open=True)
+        original = settings.enforce_open_hours
+        try:
+            settings.enforce_open_hours = True
+            # Inside hours either way; outside, the clock now refuses.
+            assert is_orderable(restaurant) == is_within_hours_now()
+        finally:
+            settings.enforce_open_hours = original
+
+
+def is_within_hours_now() -> bool:
+    from app.policy.hours import is_within_hours
+
+    return is_within_hours("10:00-23:00")

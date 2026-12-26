@@ -18,6 +18,15 @@ import { OrderPanel } from "./components/OrderPanel";
 import { Auth } from "./components/Auth";
 import { ProfilePanel } from "./components/ProfilePanel";
 import { PastOrders } from "./components/PastOrders";
+import {
+  listen,
+  speak,
+  speechInputSupported,
+  speechOutputSupported,
+  stopSpeaking,
+  primeVoices,
+  type Listener,
+} from "./voice";
 import { ToolTrace } from "./components/ToolTrace";
 import { Icon } from "./components/Icon";
 import { Markdown } from "./components/Markdown";
@@ -78,8 +87,27 @@ export default function App() {
   const [pastOrders, setPastOrders] = useState<Order[]>([]);
   // Only meaningful below 1000px, where the rail collapses into a drawer.
   const [railOpen, setRailOpen] = useState(false);
+
+  // Voice. Input is push-to-talk; output is a preference that sticks,
+  // because having every reply read aloud is a strong opinion either way.
+  const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+  const [speakReplies, setSpeakReplies] = useState(() => {
+    try {
+      return localStorage.getItem("twiggy.speak") === "on";
+    } catch {
+      return false;
+    }
+  });
+  const listener = useRef<Listener | null>(null);
+  const canHear = speechInputSupported();
+  const canSpeak = speechOutputSupported();
   const bottom = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+
+  // The voice list loads asynchronously; ask for it now so the first spoken
+  // reply already has the Indian voice rather than the default American one.
+  useEffect(primeVoices, []);
 
   // Restore the last active session so a refresh does not lose the cart.
   useEffect(() => {
@@ -199,6 +227,38 @@ export default function App() {
     apply(forgetSession(id));
   }
 
+  /**
+   * Push to talk. Partial results land in the composer so the words are
+   * visible as they are recognised; the final transcript sends itself,
+   * because having to reach for the keyboard defeats ordering by voice.
+   */
+  function toggleMic() {
+    setVoiceError("");
+    if (listening) {
+      listener.current?.stop();
+      return;
+    }
+    stopSpeaking(); // never listen to our own voice
+    const handle = listen({
+      onPartial: (text) => setDraft(text),
+      onFinal: (text) => {
+        setDraft("");
+        void send(text);
+      },
+      onError: (message) => setVoiceError(message),
+      onEnd: () => {
+        setListening(false);
+        listener.current = null;
+      },
+    });
+    if (!handle) {
+      setVoiceError("This browser cannot listen. Try Chrome or Edge.");
+      return;
+    }
+    listener.current = handle;
+    setListening(true);
+  }
+
   async function send(message: string) {
     if (!token || !message.trim() || busy) return;
     setBusy(true);
@@ -305,7 +365,14 @@ export default function App() {
         text: t.text || `⚠ ${exc instanceof Error ? exc.message : String(exc)}`,
       }));
     } finally {
-      patch((t) => ({ ...t, streaming: false }));
+      let spoken = "";
+      patch((t) => {
+        spoken = t.text;
+        return { ...t, streaming: false };
+      });
+      // Only the final reply, and only once the turn is settled - speaking
+      // the stream would read half-sentences as they arrive.
+      if (speakReplies && spoken) speak(spoken);
       setBusy(false);
       void refresh();
     }
@@ -374,6 +441,27 @@ export default function App() {
             <span className="chip">{profile.city}</span>
           </div>
           <div className="spacer" />
+          {canSpeak && (
+            <button
+              className={`ghost speak-toggle ${speakReplies ? "on" : ""}`}
+              aria-pressed={speakReplies}
+              title={
+                speakReplies ? "Replies are read aloud" : "Read replies aloud"
+              }
+              onClick={() => {
+                const next = !speakReplies;
+                setSpeakReplies(next);
+                if (!next) stopSpeaking();
+                try {
+                  localStorage.setItem("twiggy.speak", next ? "on" : "off");
+                } catch {
+                  /* private mode - the toggle still works for this session */
+                }
+              }}
+            >
+              <Icon name={speakReplies ? "speaker" : "muted"} size={15} />
+            </button>
+          )}
         </header>
 
         <div className="columns">
@@ -499,6 +587,19 @@ export default function App() {
                     aria-label="Message Genie"
                     autoFocus
                   />
+                  {canHear && (
+                    <button
+                      type="button"
+                      className={`mic ${listening ? "on" : ""}`}
+                      onClick={toggleMic}
+                      disabled={busy}
+                      aria-pressed={listening}
+                      aria-label={listening ? "Stop listening" : "Order by voice"}
+                      title={listening ? "Stop listening" : "Order by voice"}
+                    >
+                      <Icon name="mic" size={15} />
+                    </button>
+                  )}
                   <button
                     className="primary send"
                     type="submit"
@@ -509,8 +610,11 @@ export default function App() {
                     <Icon name="send" size={15} />
                   </button>
                 </form>
+                {voiceError && <p className="hint err">{voiceError}</p>}
                 <p className="hint">
-                  Enter to send · Shift + Enter for a new line
+                  {listening
+                    ? "Listening… speak your order, it sends when you stop."
+                    : "Enter to send · Shift + Enter for a new line"}
                 </p>
               </div>
             </div>

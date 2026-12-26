@@ -1728,3 +1728,64 @@ pre,
   padding: 0 10px;
   font-size: 11.5px;
 }
+
+/* ---------- voice ---------- */
+
+.inputbar .mic {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.inputbar .mic:hover:not(:disabled) {
+  border-color: var(--brand);
+  color: var(--brand-hi);
+}
+
+/* Listening is a mode, not a hover state - it has to be obvious from across
+   a room during a demo, and obvious that the microphone is live. */
+.inputbar .mic.on {
+  border-color: transparent;
+  background: var(--bad);
+  color: #fff;
+  animation: pulse 1.4s var(--ease) infinite;
+}
+@keyframes pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--bad) 55%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--bad) 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inputbar .mic.on {
+    animation: none;
+  }
+}
+
+.speak-toggle {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  min-height: 34px;
+  padding: 0;
+}
+.speak-toggle.on {
+  border-color: transparent;
+  background: var(--brand-wash);
+  color: var(--brand-hi);
+}
+
+.hint.err {
+  color: var(--bad);
+}

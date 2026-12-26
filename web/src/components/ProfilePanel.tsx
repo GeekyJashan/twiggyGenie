@@ -47,8 +47,8 @@ export function ProfilePanel({
   }
 
   return (
-    <div className="card">
-      <h3>
+    <section className="card">
+      <header>
         <span>Profile</span>
         <button
           style={{ padding: "2px 9px", fontSize: 12 }}
@@ -56,7 +56,7 @@ export function ProfilePanel({
         >
           {open ? "Cancel" : "Edit"}
         </button>
-      </h3>
+      </header>
       <div className="inner">
         {!open ? (
           <>
@@ -71,11 +71,11 @@ export function ProfilePanel({
             <div className="line">
               <span className="qty">Budget</span>
               <span>
-                {profile.budget_default ? `Rs ${profile.budget_default}` : "—"}
+                {profile.budget_default ? `₹${profile.budget_default}` : "—"}
               </span>
             </div>
             <div className="line">
-              <span className="qty">Deliver to</span>
+              <span className="qty">Address</span>
               <span style={{ textAlign: "right" }}>{profile.address_line}</span>
             </div>
             <div className="dim" style={{ fontSize: 12, marginTop: 8 }}>
@@ -133,6 +133,6 @@ export function ProfilePanel({
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }

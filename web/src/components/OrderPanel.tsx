@@ -1,4 +1,5 @@
 import type { Order } from "../api";
+import { Icon } from "./Icon";
 
 const FLOW = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 const LABELS: Record<string, string> = {
@@ -9,7 +10,7 @@ const LABELS: Record<string, string> = {
   DELIVERED: "Delivered",
 };
 
-/** Live order tracking (G3) - driven by SSE, not polling. */
+/** Live order tracking (G3), driven by SSE rather than polling. */
 export function OrderPanel({
   order,
   onCancel,
@@ -21,29 +22,37 @@ export function OrderPanel({
 
   const cancelled = order.status === "CANCELLED";
   const reached = new Set(order.timeline.map((t) => t.status));
+  const current = FLOW.filter((s) => reached.has(s)).pop();
 
   return (
-    <div className="card">
-      <h3>
+    <section className="card">
+      <header>
         <span>Order</span>
-        <span className="dim">
-          {cancelled ? "cancelled" : `${order.minutes_remaining} min left`}
+        <span className="dim" style={{ textTransform: "none", letterSpacing: 0 }}>
+          {cancelled
+            ? "cancelled"
+            : order.status === "DELIVERED"
+              ? "delivered"
+              : `${order.minutes_remaining} min left`}
         </span>
-      </h3>
+      </header>
+
       <div className="inner">
-        <div className="dim" style={{ fontSize: 12.5, marginBottom: 10 }}>
-          {order.restaurant_name} · Rs {order.total}
-        </div>
+        <p className="dim" style={{ fontSize: 12.5, marginBottom: 10 }}>
+          {order.restaurant_name} · ₹{order.total}
+        </p>
 
         {cancelled ? (
-          <div className="empty">This order was cancelled.</div>
+          <p className="empty">This order was cancelled.</p>
         ) : (
           <div className="steps">
             {FLOW.map((status) => {
               const event = order.timeline.find((t) => t.status === status);
+              const done = reached.has(status);
+              const live = status === current && status !== "DELIVERED";
               return (
                 <div
-                  className={`step ${reached.has(status) ? "done" : ""}`}
+                  className={`step ${done ? "done" : ""} ${live ? "live" : ""}`}
                   key={status}
                 >
                   <span className="dot" />
@@ -64,13 +73,14 @@ export function OrderPanel({
 
         {order.cancellable && !cancelled && (
           <button
-            style={{ marginTop: 12, width: "100%" }}
+            style={{ marginTop: 14, width: "100%" }}
             onClick={() => onCancel(order.order_id)}
           >
+            <Icon name="alert" size={14} />
             Cancel order
           </button>
         )}
       </div>
-    </div>
+    </section>
   );
 }

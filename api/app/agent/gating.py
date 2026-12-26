@@ -86,6 +86,31 @@ _COMMANDS = (
     re.compile(r"\bstart (over|again|fresh)\b", re.I),
     re.compile(r"\b(show|view|what.?s in|check)\b.*\b(cart|basket|order)\b", re.I),
     re.compile(r"\b(track|where.?s)\b.*\b(order|delivery|food)\b", re.I),
+    # Order history. "tell me my past orders" used to reach the clarify path,
+    # which has no tools, and the model answered "I don't have access to your
+    # past orders" - a confident falsehood about its own capabilities, from a
+    # question the database can answer. The verb list matters: the pattern
+    # above only fired on show/view/check, and nobody says "check my orders".
+    re.compile(
+        r"\b(tell|list|show|what|which|see|view|read|recall|remind)\b.{0,30}"
+        r"\b(past|previous|last|recent|earlier|old|usual|history)\b.{0,20}"
+        r"\b(order|orders|meal|meals|food)\b",
+        re.I,
+    ),
+    re.compile(r"\b(past|previous|recent|order)\s+(order|history)\b", re.I),
+    # "what did I order last time" - here "order" is the verb and the time
+    # word trails it, so the pattern above cannot see it.
+    re.compile(
+        r"\b(order|ordered|have|had|got|ate|bought)\b.{0,25}"
+        r"\b(last\s+time|before|previously|earlier|last\s+week|yesterday)\b",
+        re.I,
+    ),
+    # Bare "past orders" is two words and would otherwise be dismissed as
+    # too short to act on.
+    re.compile(r"^\s*(my\s+)?(past|previous|recent|old)\s+orders?\s*[.?!]*\s*$", re.I),
+    re.compile(r"^\s*(my\s+)?order\s+history\s*[.?!]*\s*$", re.I),
+    re.compile(r"\border\s+(it|that|the\s+same|usual)\s+again\b", re.I),
+    re.compile(r"\b(reorder|re-order)\b", re.I),
     re.compile(r"\bcancel\b.*\border\b|\border\b.*\bcancel\b", re.I),
     re.compile(r"\b(remove|delete|drop)\b", re.I),
     re.compile(r"\bcart khali\b|\bhata do\b|\bcancel kar do\b", re.I),

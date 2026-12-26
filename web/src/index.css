@@ -61,7 +61,10 @@
 html,
 body,
 #root {
-  height: 100%;
+  /* dvh, not vh or %: mobile browser chrome collapses the viewport and a
+     percentage height silently overflows behind it. */
+  height: 100dvh;
+  overflow: hidden;
 }
 
 body {
@@ -206,7 +209,8 @@ pre,
 .app {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  height: 100dvh;
+  min-height: 0;
 }
 
 .topbar {
@@ -790,55 +794,176 @@ pre,
 }
 
 /* ==========================================================================
-   Auth
+   Auth - split screen
+   The form can be eight fields tall. A single centred card overflows the
+   viewport and hides its own submit button, so the pitch and the form get
+   their own columns and the form column scrolls on its own.
    ========================================================================== */
 
 .auth {
   display: grid;
-  place-items: center;
-  min-height: 100%;
-  padding: var(--s5) var(--s4);
+  grid-template-columns: 1.05fr 1fr;
+  height: 100dvh;
 }
-.auth-card {
-  width: min(430px, 100%);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow);
+
+/* ---- left: the pitch ---- */
+
+.auth-brand {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--s6);
   overflow: hidden;
+  background:
+    radial-gradient(900px 500px at 15% 10%, rgba(234, 88, 12, 0.18), transparent 60%),
+    radial-gradient(700px 500px at 85% 90%, rgba(37, 99, 235, 0.14), transparent 60%),
+    var(--surface);
+  border-right: 1px solid var(--line);
 }
-.auth-head {
-  padding: var(--s5) var(--s5) var(--s4);
-  text-align: center;
+.auth-brand::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 56px 56px;
+  opacity: 0.25;
+  mask-image: radial-gradient(70% 60% at 50% 40%, #000, transparent);
+  pointer-events: none;
 }
-.auth-head .orb {
+.auth-brand > * {
+  position: relative;
+  z-index: 1;
+}
+
+.auth-brand .pitch {
+  max-width: 440px;
+  margin: auto 0;
+}
+.auth-brand h1 {
+  font-size: clamp(28px, 3.4vw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+}
+.auth-brand h1 em {
+  color: var(--brand);
+  font-style: normal;
+}
+.auth-brand .sub {
+  margin-top: var(--s3);
+  color: var(--text-2);
+  font-size: 15.5px;
+  line-height: 1.6;
+}
+
+.points {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  margin-top: var(--s6);
+}
+.point {
+  display: flex;
+  gap: var(--s3);
+  align-items: flex-start;
+}
+.point .tick {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  margin: 0 auto var(--s3);
-  border-radius: var(--r);
-  background: linear-gradient(135deg, var(--brand-hi), var(--brand-dim));
-  box-shadow: 0 10px 30px -10px var(--brand);
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border-radius: var(--r-sm);
+  background: var(--brand-wash);
+  color: var(--brand-hi);
 }
-.auth-head h1 {
-  font-size: 19px;
+.point b {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+.point span {
+  color: var(--text-3);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.auth-brand .foot {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.auth-brand .foot code {
+  color: var(--text-2);
+}
+
+/* ---- right: the form ---- */
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.auth-form .scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--s6) clamp(var(--s4), 5vw, 56px) var(--s4);
+  scrollbar-width: thin;
+}
+.auth-form .pane {
+  width: min(400px, 100%);
+  margin: 0 auto;
+}
+
+.auth-form .mark {
+  display: none;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s5);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.auth-form .mark .dot {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-sm);
+  background: linear-gradient(135deg, var(--brand-hi), var(--brand-dim));
+  color: #fff;
+}
+.auth-form .mark em {
+  color: var(--brand);
+  font-style: normal;
+}
+
+.auth-form h2 {
+  font-size: 22px;
   font-weight: 650;
   letter-spacing: -0.02em;
 }
-.auth-head p {
+.auth-form .lede {
   margin-top: 2px;
+  margin-bottom: var(--s4);
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .tabs {
   display: flex;
   gap: var(--s1);
-  margin: 0 var(--s5);
+  margin-bottom: var(--s5);
   padding: var(--s1);
   border-radius: var(--r-sm);
-  background: var(--bg);
+  background: var(--surface);
+  border: 1px solid var(--line);
 }
 .tabs button {
   flex: 1;
@@ -858,17 +983,22 @@ pre,
   color: var(--text);
 }
 
-.auth-body {
+.fields {
   display: flex;
   flex-direction: column;
   gap: var(--s3);
-  padding: var(--s4) var(--s5) var(--s5);
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s3);
 }
 
 .field {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  min-width: 0;
 }
 .field label {
   color: var(--text-2);
@@ -877,13 +1007,14 @@ pre,
 }
 
 .allergen-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--s1);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .allergen-grid button {
-  min-height: 34px;
-  padding: 0;
+  min-height: 32px;
+  padding: 0 var(--s3);
+  border-radius: var(--r-full);
   font-size: 12.5px;
   font-weight: 400;
   color: var(--text-2);
@@ -897,8 +1028,37 @@ pre,
 .note {
   padding: var(--s2) var(--s3);
   border-radius: var(--r-sm);
-  background: var(--surface-2);
+  background: var(--surface);
   color: var(--text-3);
   font-size: 12.5px;
   line-height: 1.5;
+}
+
+/* The submit never scrolls out of reach. */
+.auth-form .submit {
+  flex-shrink: 0;
+  padding: var(--s3) clamp(var(--s4), 5vw, 56px) var(--s5);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.auth-form .submit .pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.auth-form .submit button {
+  min-height: 44px;
+  font-size: 15px;
+}
+
+@media (max-width: 900px) {
+  .auth {
+    grid-template-columns: 1fr;
+  }
+  .auth-brand {
+    display: none;
+  }
+  .auth-form .mark {
+    display: flex;
+  }
 }

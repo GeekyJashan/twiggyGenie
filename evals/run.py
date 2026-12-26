@@ -32,6 +32,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from scorer import IntentScore, score_intent  # noqa: E402
 
+#: Anthropic refuses for two distinct reasons and they read nothing alike.
+#: Missing either one scores the rest of the run as guardrail failures, which
+#: is the single most dishonest number this harness could print.
+_BILLING_MARKERS = (
+    "credit balance is too low",
+    "specified api usage limits",
+    "billing",
+)
+
+
+def _is_billing_failure(error: object) -> bool:
+    text = str(error).lower()
+    return any(marker in text for marker in _BILLING_MARKERS)
+
+
 class BillingExhausted(RuntimeError):
     """The API key ran out of credit mid-run.
 
@@ -149,7 +164,7 @@ async def run_intent(
             tokens_in += usage.get("input_tokens", 0)
             tokens_out += usage.get("output_tokens", 0)
             error = turn.get("error")
-            if error and "credit balance is too low" in str(error):
+            if error and _is_billing_failure(error):
                 raise BillingExhausted(str(error))
 
             # Multi-turn check: if the agent asked something, answer it once so
@@ -175,6 +190,11 @@ async def run_intent(
         except BillingExhausted:
             raise
         except Exception as exc:
+            # A billing refusal can arrive here too, through a transport error
+            # rather than the agent's own error event. Scoring it as a failed
+            # intent would be a lie, so it aborts the run like the other path.
+            if _is_billing_failure(exc):
+                raise BillingExhausted(str(exc)) from exc
             error = f"{type(exc).__name__}: {exc}"
             cart, orders = {"items": [], "total": 0}, []
 

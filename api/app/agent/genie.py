@@ -196,6 +196,24 @@ def _tools_for_turn(
 # --------------------------------------------------------------------------
 
 
+
+def _root_cause(exc: BaseException) -> str:
+    """The error a human can act on, not the plumbing that carried it.
+
+    The MCP session runs inside an anyio task group, so anything raised in
+    there arrives wrapped in an ExceptionGroup and ``str()`` renders as
+    "unhandled errors in a TaskGroup (1 sub-exception)" - which names no
+    cause at all. That is how a plain billing refusal reached the eval report
+    disguised as a guardrail failure, and it would reach a user the same way.
+    """
+    seen: set[int] = set()
+    while isinstance(exc, BaseExceptionGroup) and exc.exceptions:
+        if id(exc) in seen:  # defensive: a self-referencing group cannot loop
+            break
+        seen.add(id(exc))
+        exc = exc.exceptions[0]
+    return f"{type(exc).__name__}: {exc}" if not str(exc) else str(exc)
+
 class Genie:
     def __init__(self, base_url: str | None = None, model: str | None = None) -> None:
         self.base_url = (base_url or settings.public_base_url).rstrip("/")
@@ -314,8 +332,9 @@ class Genie:
                         ):
                             yield event
         except Exception as exc:  # surfaced, never swallowed
-            result.reply = result.reply or f"Something went wrong: {exc}"
-            yield {"type": "error", "message": str(exc)}
+            cause = _root_cause(exc)
+            result.reply = result.reply or f"Something went wrong: {cause}"
+            yield {"type": "error", "message": cause}
 
         result.latency_ms = int((time.perf_counter() - started) * 1000)
         yield {"type": "done", "result": result}

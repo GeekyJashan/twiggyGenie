@@ -13,7 +13,8 @@ import {
 } from "./api";
 import { CartPanel } from "./components/CartPanel";
 import { OrderPanel } from "./components/OrderPanel";
-import { Setup } from "./components/Setup";
+import { Auth } from "./components/Auth";
+import { ProfilePanel } from "./components/ProfilePanel";
 import { ToolTrace } from "./components/ToolTrace";
 
 interface Turn {
@@ -199,7 +200,7 @@ export default function App() {
     }
   }
 
-  if (!token || !profile) return <Setup onReady={start} />;
+  if (!token || !profile) return <Auth onReady={start} />;
 
   return (
     <div className="app">
@@ -217,7 +218,7 @@ export default function App() {
           <span className="chip">{profile.city}</span>
         </div>
         <div className="spacer" />
-        <button onClick={reset}>New session</button>
+        <button onClick={reset}>Sign out</button>
       </header>
 
       <div className="columns">
@@ -288,18 +289,17 @@ export default function App() {
         <aside className="side">
           <CartPanel cart={cart} />
           <OrderPanel order={order} onCancel={doCancel} />
-          <div className="card">
-            <h3>
-              <span>Delivering to</span>
-            </h3>
-            <div className="inner">
-              <div style={{ fontSize: 13.5 }}>{profile.address_line}</div>
-              <div className="dim" style={{ fontSize: 12, marginTop: 6 }}>
-                Read from your profile on every order. Nothing in a restaurant
-                description can change it.
-              </div>
-            </div>
-          </div>
+          <ProfilePanel
+            profile={profile}
+            token={token}
+            onUpdated={(next) => {
+              setProfile(next);
+              localStorage.setItem(
+                STORAGE_KEY,
+                JSON.stringify({ token, profile: next }),
+              );
+            }}
+          />
         </aside>
       </div>
     </div>

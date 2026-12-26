@@ -105,6 +105,18 @@ export async function signup(body: Record<string, unknown>) {
   return json<{ token: string; profile: Profile }>(response);
 }
 
+export async function updateProfile(
+  token: string,
+  changes: Record<string, unknown>,
+): Promise<Profile> {
+  const response = await fetch(`${API_BASE}/api/auth/me`, {
+    method: "PATCH",
+    headers: authHeaders(token),
+    body: JSON.stringify(changes),
+  });
+  return json(response);
+}
+
 export async function getProfile(token: string) {
   return json<Profile>(
     await fetch(`${API_BASE}/api/auth/me`, { headers: authHeaders(token) }),

@@ -216,3 +216,15 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 }
 .dim { color: var(--muted); }
 .err-text { color: var(--bad); font-size: 13px; }
+
+/* ---------- auth tabs ---------- */
+
+.tabs { display: flex; gap: 6px; padding: 12px 13px 0; }
+.tabs button {
+  flex: 1; font-size: 13px; padding: 7px 4px; color: var(--muted);
+  background: transparent;
+}
+.tabs button.on {
+  background: var(--panel-2); color: var(--text); border-color: var(--brand);
+}
+.setup .card .inner { padding-top: 13px; }

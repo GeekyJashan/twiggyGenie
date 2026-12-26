@@ -1,0 +1,35 @@
+# One-click deploy for Render. The API and the web app are separate services
+# because the frontend is a static bundle and the API is a long-lived process.
+services:
+  - type: web
+    name: twiggy-api
+    runtime: docker
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false          # Supabase session-pooler URI, with +asyncpg
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GENIE_MODEL
+        value: claude-opus-5
+      - key: SIMULATOR_SPEEDUP
+        value: "60"
+      - key: CORS_ORIGINS
+        sync: false          # the deployed web origin
+      - key: PUBLIC_BASE_URL
+        sync: false          # this service's own URL - Genie dials its own /mcp
+
+  - type: web
+    name: twiggy-web
+    runtime: static
+    buildCommand: cd web && npm install && npm run build
+    staticPublishPath: ./web/dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false          # the twiggy-api URL
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

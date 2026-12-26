@@ -24,7 +24,23 @@ from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.models import Dish, Restaurant  # noqa: E402
 from app.policy.sanitize import sanitise  # noqa: E402
 
-DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+def _find_data_dir() -> Path:
+    """Locate the dataset in both the repo layout and the container layout."""
+    candidates = (
+        Path(__file__).resolve().parents[2] / "data",  # repo checkout
+        Path("/data"),                                  # docker image
+        Path(__file__).resolve().parents[1] / "data",
+    )
+    for candidate in candidates:
+        if (candidate / "restaurants.json").exists():
+            return candidate
+    raise SystemExit(
+        "Cannot find the dataset. Looked in: "
+        + ", ".join(str(c) for c in candidates)
+    )
+
+
+DATA_DIR = _find_data_dir()
 
 
 def _load(name: str) -> list[dict]:

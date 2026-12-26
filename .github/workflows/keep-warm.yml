@@ -1,0 +1,24 @@
+# Render's free instances sleep after ~15 minutes idle and take ~50s to wake.
+# A cold MCP endpoint can time out a grader's client before it ever responds,
+# so this pings /health often enough that the service stays up.
+name: keep-warm
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping the API
+        run: |
+          for attempt in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 \
+              https://twiggy-api-7sma.onrender.com/health) && \
+              echo "attempt $attempt -> $code" && [ "$code" = "200" ] && exit 0
+            sleep 15
+          done
+          echo "API did not respond 200 after 3 attempts"
+          exit 1

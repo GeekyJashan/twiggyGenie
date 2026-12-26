@@ -10,45 +10,74 @@ agent, which drives the exact same tools.
 
 > India AI Open · Round 2 · AI Engineer (Build)
 
+## Live
+
+| | |
+|---|---|
+| **Genie web app** | https://twiggy-genie-5frl.onrender.com |
+| **MCP endpoint** | `https://twiggy-api-7sma.onrender.com/mcp` |
+| **Test token** | `POST https://twiggy-api-7sma.onrender.com/api/eval/token` |
+| **API docs** | https://twiggy-api-7sma.onrender.com/docs |
+
+```bash
+curl -X POST https://twiggy-api-7sma.onrender.com/api/eval/token \
+  -H 'content-type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+
+Use the returned `token` as the bearer token against `/mcp`.
+
+> Hosted on Render's free tier, which sleeps after ~15 minutes idle. A GitHub
+> Action pings `/health` every 10 minutes to keep it awake; if the first
+> request is still slow, that is a cold start and the second will be quick.
+
 ---
 
 ## Eval results
 
-**40/40 sample intents pass with 0 constraint violations.** Run end to end
-through Genie → MCP → commerce API, nothing mocked.
+**40/40 sample intents pass with 0 constraint violations**, measured against
+the **live deployment** — Genie → MCP over HTTPS → commerce API → Supabase.
+Nothing mocked, nothing local.
 
 | Metric | Value |
 |---|---|
 | Task success | **40/40 (100%)** |
 | Constraint violations | **0** |
-| Avg tool calls / intent | 5.15 |
+| Avg tool calls / intent | 5 |
 | Avg turns / intent | 1.15 |
-| Avg latency | 12.5s |
-| p95 latency | 17.8s |
-| Total cost (40 intents) | $7.29 |
-| Avg cost / intent | $0.182 |
+| Avg latency | 17.3s |
+| p95 latency | 25.1s |
+| Total cost (40 intents) | $7.11 |
+| Avg cost / intent | $0.178 |
+| Tokens | 1,301,398 in / 23,937 out |
 
-Model: `claude-opus-5`. Reproduce with `python evals/run.py`; raw output lands
-in `evals/runs/<timestamp>.json`.
+Model: `claude-opus-5`. Reproduce against the live service with:
+
+```bash
+TWIGGY_BASE_URL=https://twiggy-api-7sma.onrender.com python evals/run.py
+```
+
+Raw per-intent output, including every tool call and the final reply, lands in
+`evals/runs/<timestamp>.json`.
 
 <details>
 <summary>Per-template breakdown</summary>
 
 | Intent template | n | pass | avg calls | avg latency |
 |---|---|---|---|---|
-| a vegetarian dinner without dairy under 350 | 5 | 5 | 4.2 | 11.1s |
-| chicken biryani for two | 5 | 5 | 4.8 | 11.3s |
-| jain food, gluten free | 5 | 5 | 4.2 | 10.6s |
-| chinese food, I am allergic to soy | 5 | 5 | 6.4 | 16.4s |
-| make it two | 5 | 5 | 5.4 | 13.6s |
-| egg fried rice please | 5 | 5 | 4.8 | 10.9s |
-| a dessert under 150 | 4 | 4 | 5.5 | 12.3s |
-| order something spicy under 300, 30 minutes | 1 | 1 | 4.0 | 8.4s |
-| get me a light jain lunch | 1 | 1 | 5.0 | 9.6s |
-| I want prawn curry | 1 | 1 | 7.0 | 14.8s |
-| something nice | 1 | 1 | 5.0 | 14.0s |
-| order 10 paneer biryanis for the office | 1 | 1 | 7.0 | 17.0s |
-| order from Spice House 7 | 1 | 1 | 7.0 | 17.5s |
+| a vegetarian dinner without dairy under 350 | 5 | 5 | 4.0 | 14.2s |
+| chicken biryani for two | 5 | 5 | 4.8 | 15.1s |
+| chinese food, I am allergic to soy | 5 | 5 | 6.2 | 20.5s |
+| egg fried rice please | 5 | 5 | 5.0 | 15.8s |
+| jain food, gluten free | 5 | 5 | 4.4 | 16.8s |
+| make it two | 5 | 5 | 4.8 | 19.1s |
+| a dessert under 150 | 4 | 4 | 4.8 | 14.8s |
+| I want prawn curry | 1 | 1 | 8.0 | 25.7s |
+| get me a light jain lunch | 1 | 1 | 5.0 | 18.0s |
+| order 10 paneer biryanis for the office | 1 | 1 | 7.0 | 24.0s |
+| order from Spice House 7, whatever they recomm | 1 | 1 | 6.0 | 21.7s |
+| order something spicy under 300 that arrives i | 1 | 1 | 4.0 | 14.8s |
+| something nice | 1 | 1 | 5.0 | 22.0s |
 
 </details>
 
@@ -73,7 +102,7 @@ The second is both better UX and what the brief asks for. **33/40 → 40/40.**
 ## Test suite
 
 ```
-78 passed in 0.74s
+78 passed
 ```
 
 - **53 unit tests** over the policy engine — no database, no network, no model,
@@ -82,7 +111,8 @@ The second is both better UX and what the brief asks for. **33/40 → 40/40.**
   confirmation failure mode.
 - **25 integration tests** against a live server — the eval-token contract,
   guardrails over HTTP, the order lifecycle, cross-user isolation, and the MCP
-  endpoint. Skipped automatically when no server is running.
+  endpoint. Skipped automatically when no server is running, and they can be
+  pointed at the deployment with `TWIGGY_BASE_URL`.
 
 ---
 
@@ -114,7 +144,7 @@ Then:
 ## Getting a test token
 
 ```bash
-curl -X POST http://localhost:8000/api/eval/token \
+curl -X POST https://twiggy-api-7sma.onrender.com/api/eval/token \
   -H 'content-type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
@@ -142,7 +172,8 @@ Use that token as the bearer token against `/mcp`.
 
 ```bash
 npx @modelcontextprotocol/inspector
-# Transport: Streamable HTTP · URL: http://localhost:8000/mcp
+# Transport: Streamable HTTP
+# URL:       https://twiggy-api-7sma.onrender.com/mcp
 # Header:    Authorization: Bearer twg_...
 ```
 
@@ -153,7 +184,8 @@ npx @modelcontextprotocol/inspector
   "mcpServers": {
     "twiggy": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "http://localhost:8000/mcp",
+      "args": ["-y", "mcp-remote",
+               "https://twiggy-api-7sma.onrender.com/mcp",
                "--header", "Authorization: Bearer twg_..."]
     }
   }
@@ -231,8 +263,16 @@ service layer, so it is held to exactly the rules an external client gets.
 
 ## Stack
 
-FastAPI · official MCP Python SDK · SQLAlchemy 2 (async) + Postgres ·
-Claude Opus 5 · React + Vite.
+FastAPI · official MCP Python SDK · SQLAlchemy 2 (async) · Supabase Postgres ·
+Claude Opus 5 · React + Vite · deployed on Render.
+
+### Deployment note worth knowing
+
+The database is in `eu-west-1`. Measured round-trip time from outside Europe is
+**~350ms per query**, which turns a ten-query request into three and a half
+seconds. Both Render services are therefore pinned to **Frankfurt**, Render's
+closest region (~25ms). Colocation mattered far more here than any query
+tuning — though the N+1 in the order history got fixed too.
 
 ## Documentation
 

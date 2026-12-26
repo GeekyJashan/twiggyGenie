@@ -21,7 +21,9 @@ export type Name =
   | "alert"
   | "bag"
   | "clock"
-  | "user";
+  | "user"
+  | "menu"
+  | "plus";
 
 const PATHS: Record<Name, React.ReactNode> = {
   sparkle: (
@@ -34,6 +36,8 @@ const PATHS: Record<Name, React.ReactNode> = {
   bag: <path d="M6 7h12l-1 13H7L6 7zM9 7V5a3 3 0 016 0v2" />,
   clock: <path d="M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />,
   user: <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 11a4 4 0 100-8 4 4 0 000 8z" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  plus: <path d="M12 5v14M5 12h14" />,
 };
 
 export function Icon({ name, size = 16, className }: Props) {

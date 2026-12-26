@@ -712,6 +712,64 @@ class TestCartDiscardConsent:
         assert cleared.json()["item_count"] == 0
 
 
+class TestTokenRevocation:
+    """A bearer token must stop working the moment it is revoked.
+
+    `resolve_token` checked `revoked_at` on every request and nothing ever
+    set it, so the column was decoration. The web app's "Sign out" dropped
+    the token from localStorage and left it valid on the server for its full
+    30-day life - which is exactly the property opaque tokens are supposed
+    to buy over a signed JWT.
+    """
+
+    def test_logout_stops_the_token_working(self):
+        token, _ = make_user()
+        assert http.get("/api/auth/me", headers=auth(token)).status_code == 200
+
+        out = http.post("/api/auth/logout", headers=auth(token))
+        out.raise_for_status()
+        assert out.json()["revoked"] is True
+
+        after = http.get("/api/auth/me", headers=auth(token))
+        assert after.status_code == 401, after.text
+
+    def test_a_revoked_token_cannot_reach_the_mcp_surface_either(self):
+        """Revocation has to hold on every door, not just the one it was
+        closed at."""
+        token, _ = make_user()
+        http.post("/api/auth/logout", headers=auth(token)).raise_for_status()
+
+        assert http.get("/api/cart", headers=auth(token)).status_code == 401
+        mcp = http.post(
+            "/mcp",
+            headers={
+                **auth(token),
+                "Accept": "application/json, text/event-stream",
+                "Content-Type": "application/json",
+            },
+            json={
+                "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                           "clientInfo": {"name": "pytest", "version": "1"}},
+            },
+        )
+        assert mcp.status_code == 401, mcp.text
+
+    def test_signing_out_twice_is_not_an_error(self):
+        """The caller's intent is satisfied either way."""
+        token, _ = make_user()
+        http.post("/api/auth/logout", headers=auth(token)).raise_for_status()
+        again = http.post("/api/auth/logout", headers=auth(token))
+        again.raise_for_status()
+        assert again.json()["revoked"] is False
+
+    def test_revoking_one_token_leaves_another_users_alone(self):
+        mine, _ = make_user()
+        theirs, _ = make_user()
+        http.post("/api/auth/logout", headers=auth(mine)).raise_for_status()
+        assert http.get("/api/auth/me", headers=auth(theirs)).status_code == 200
+
+
 def test_health_reports_the_deployed_model():
     """'Which model is actually deployed?' must be answerable without
     credentials for the host's dashboard."""

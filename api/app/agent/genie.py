@@ -30,7 +30,7 @@ from anthropic import AsyncAnthropic
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-from app.agent.gating import is_affirmation, needs_clarification
+from app.agent.gating import is_affirmation, needs_clarification, stated_budget
 from app.agent.model_params import build_params
 from app.agent.pricing import Usage
 from app.agent.prompts import CLARIFY_SYSTEM_PROMPT, SYSTEM_PROMPT
@@ -330,6 +330,10 @@ class Genie:
         result: TurnResult,
         confirmation_id: str | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
+        # Read once per turn from what the user actually typed, not from the
+        # model's interpretation of it.
+        budget_cap = stated_budget(message)
+
         system = SYSTEM_PROMPT
         if confirmation_id:
             # Handed over explicitly rather than hoped for: the model cannot
@@ -395,7 +399,7 @@ class Genie:
                     "name": block.name,
                     "input": block.input,
                 }
-                record = await self._call_tool(mcp, block)
+                record = await self._call_tool(mcp, block, budget_cap=budget_cap)
                 result.tool_calls.append(record)
                 yield {"type": "tool_result", **record}
 
@@ -429,7 +433,13 @@ class Genie:
             "message": "Turn stopped at the step limit.",
         }
 
-    async def _call_tool(self, mcp: ClientSession, block) -> dict[str, Any]:  # noqa: ANN001
+    async def _call_tool(
+        self,
+        mcp: ClientSession,
+        block,  # noqa: ANN001
+        *,
+        budget_cap: int | None = None,
+    ) -> dict[str, Any]:
         """Invoke one MCP tool, retrying transport failures.
 
         A tool that changes state is given an idempotency key derived from the
@@ -450,6 +460,21 @@ class Genie:
             # call and identical across retries of that call, which is
             # exactly what the key has to be.
             arguments["idempotency_key"] = f"genie-{block.id}"
+
+        if block.name == "preview_order" and budget_cap is not None:
+            # preview_order's hard budget check only fires on a cap someone
+            # passes it, and the model routinely spent the number on
+            # search_restaurants' max_price and then forgot it here - which
+            # left the one rule that can actually refuse an over-budget order
+            # switched off for the whole flow. The cap comes from the user's
+            # own words, so take the stricter of ours and the model's: a model
+            # may tighten a limit the user set, never loosen it.
+            model_cap = arguments.get("budget_cap")
+            arguments["budget_cap"] = (
+                min(int(model_cap), budget_cap)
+                if isinstance(model_cap, (int, float))
+                else budget_cap
+            )
 
         started = time.perf_counter()
 

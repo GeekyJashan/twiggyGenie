@@ -224,3 +224,45 @@ def needs_clarification(
         return Gate(True, "too_vague")
 
     return Gate(True, "no_orderable_signal")
+
+
+# --------------------------------------------------------------------------
+# Spending caps the user stated in words
+# --------------------------------------------------------------------------
+
+#: Ways people put a ceiling on one order. Hinglish included, because the app
+#: answers in Hinglish and "300 ke andar" is how the request actually arrives.
+_BUDGET_PATTERNS = (
+    re.compile(r"\b(?:under|below|less\s+than|within|upto|up\s+to|max(?:imum)?|at\s+most|budget\s+(?:of|is)?)\s*(?:rs\.?|₹|inr)?\s*(\d{2,5})\b", re.I),
+    re.compile(r"(?:rs\.?|₹|inr)\s*(\d{2,5})\s*(?:ke\s+andar|tak|se\s+kam|or\s+less|or\s+under)\b", re.I),
+    re.compile(r"\b(\d{2,5})\s*(?:ke\s+andar|tak|se\s+kam|or\s+less|or\s+under)\b", re.I),
+    re.compile(r"\bfor\s*(?:rs\.?|₹|inr)\s*(\d{2,5})\b", re.I),
+    re.compile(r"\bfor\s+(\d{2,5})\s*(?:rs|rupees|bucks)\b", re.I),
+    re.compile(r"\bfor\s+(\d{2,5})\b", re.I),
+)
+
+#: "for 2" is two people, not two rupees. Nothing in the catalogue costs less
+#: than this, so a smaller number after a bare "for" is a headcount and the
+#: cap is ignored rather than guessed at.
+_MIN_PLAUSIBLE_BUDGET = 50
+
+
+def stated_budget(text: str) -> int | None:
+    """The spending cap the user named for *this* order, or None.
+
+    Read from the user's own words rather than left to the model, because
+    ``preview_order``'s hard budget check only fires when something passes it
+    a cap - and a model that forgets to pass one turns a guardrail into a
+    decoration. The parse is deliberately narrow: a number it is not sure
+    about is no cap at all, which leaves the behaviour exactly as it was
+    rather than inventing a limit the user never set.
+    """
+    if not text:
+        return None
+    for pattern in _BUDGET_PATTERNS:
+        match = pattern.search(text)
+        if match:
+            value = int(match.group(1))
+            if value >= _MIN_PLAUSIBLE_BUDGET:
+                return value
+    return None

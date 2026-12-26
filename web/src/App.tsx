@@ -280,6 +280,16 @@ export default function App() {
 
           <div className="composer">
             <div className="inner">
+              {cart && cart.items.length > 0 && (
+                <div className="cartbar">
+                  <span className="count">{cart.item_count}</span>
+                  <span className="where">
+                    {cart.restaurant_name ?? "Cart"}
+                    {cart.eta_minutes != null && ` · ${cart.eta_minutes} min`}
+                  </span>
+                  <span className="sum">₹{cart.total}</span>
+                </div>
+              )}
               {turns.length === 0 && (
                 <div className="prompts">
                   {SUGGESTIONS.map((s) => (

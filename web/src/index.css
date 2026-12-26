@@ -286,7 +286,15 @@ pre,
   .columns {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* The side panel does not fit, so the cart moves to a summary bar above
+     the composer rather than disappearing - losing the cart on a phone is
+     the one thing a food app cannot do. */
   .side {
+    display: none;
+  }
+}
+@media (min-width: 981px) {
+  .cartbar {
     display: none;
   }
 }
@@ -490,6 +498,59 @@ pre,
   color: var(--text-3);
   font-size: 11.5px;
   text-align: center;
+}
+
+/* Mobile cart summary */
+.cartbar {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-bottom: var(--s2);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  font-size: 13.5px;
+}
+.cartbar .count {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--r-full);
+  background: var(--brand);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.cartbar .where {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.cartbar .sum {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tighter gutters on a phone */
+@media (max-width: 560px) {
+  .topbar {
+    padding: var(--s3) var(--s4);
+  }
+  .messages {
+    padding: var(--s5) var(--s4);
+  }
+  .composer {
+    padding: var(--s3) var(--s4) var(--s4);
+  }
+  .chips .chip:nth-child(n + 4) {
+    display: none;
+  }
 }
 
 /* ==========================================================================

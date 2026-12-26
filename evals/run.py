@@ -267,6 +267,22 @@ def render_markdown(summary: dict[str, Any], scores: list[IntentScore], model: s
     lines = [
         "## Eval results",
         "",
+    ]
+
+    # The markdown is what gets pasted into a README, so the warning has to
+    # travel with it. Printing "20/25 (80%)" to stderr with a caveat above it
+    # and clean markdown below is how a partial run becomes a published
+    # number - it nearly happened on the run that hit a spend limit.
+    if summary.get("aborted"):
+        lines += [
+            "> **Partial run - do not quote these numbers.** The run aborted "
+            "early (billing or transport), so this covers only the "
+            f"`{summary['intents_run']}` intents that finished. Re-run before "
+            "reporting.",
+            "",
+        ]
+
+    lines += [
         f"`{summary['intents_run']}` intents from the provided dataset, "
         f"run end to end through Genie -> MCP -> commerce API. Model: `{model}`.",
         "",

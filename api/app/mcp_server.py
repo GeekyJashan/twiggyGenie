@@ -24,6 +24,7 @@ from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
 from pydantic import Field
 from sqlalchemy import select
 
@@ -222,8 +223,42 @@ IDEMPOTENCY_HELP = (
 # --------------------------------------------------------------------------
 
 
+def _hints(
+    *,
+    read_only: bool = False,
+    destructive: bool = False,
+    idempotent: bool = False,
+) -> ToolAnnotations:
+    """Behavioural hints a client can act on before calling anything.
+
+    These are advisory by MCP's definition and untrusted by a careful client,
+    so they are a description of this server rather than a control on it -
+    every one of them is independently enforced below the tool boundary. They
+    still matter: a client deciding whether to auto-retry, to batch, or to
+    put a confirmation in front of the user has no other way to tell
+    ``search_restaurants`` from ``clear_cart``.
+
+    Each is set conservatively. Claiming a tool is read-only or idempotent
+    when it is not is the error that costs a user their cart, so where the
+    answer depends on how the tool is called, the riskier reading wins:
+    ``add_to_cart`` increments and is therefore *not* idempotent, even though
+    passing the same idempotency_key makes it so.
+
+    ``openWorldHint`` is always False. Every tool here reads a closed
+    catalogue of 120 restaurants in one database; none reaches the internet.
+    """
+    return ToolAnnotations(
+        readOnlyHint=read_only,
+        # Meaningful only when readOnlyHint is False, per the spec.
+        destructiveHint=False if read_only else destructive,
+        idempotentHint=idempotent,
+        openWorldHint=False,
+    )
+
+
 @server.tool(
     name="get_profile",
+    annotations=_hints(read_only=True, idempotent=True),
     title="Get the current user's profile",
     description=(
         "The diet, allergens, city and delivery address every other tool is "
@@ -237,6 +272,7 @@ async def get_profile() -> ProfileOut:
 
 @server.tool(
     name="get_preferences",
+    annotations=_hints(read_only=True, idempotent=True),
     title="What this user usually orders",
     description=(
         "Favourite dishes and restaurants derived from this user's past "
@@ -262,6 +298,7 @@ async def get_preferences() -> PreferencesOut:
 
 @server.tool(
     name="search_restaurants",
+    annotations=_hints(read_only=True, idempotent=True),
     title="Search restaurants and dishes",
     description=(
         "Find open restaurants with dishes matching the user's request. "
@@ -365,6 +402,7 @@ async def search_restaurants(
 
 @server.tool(
     name="get_menu",
+    annotations=_hints(read_only=True, idempotent=True),
     title="Get a restaurant's menu",
     description=(
         "The full menu for one restaurant, filtered to what this user may "
@@ -436,6 +474,7 @@ async def get_menu(
 
 @server.tool(
     name="add_to_cart",
+    annotations=_hints(idempotent=False),
     title="Add a dish to the cart",
     description=(
         "Add a dish. Fails if the dish carries one of the user's allergens, "
@@ -464,6 +503,7 @@ async def add_to_cart(
 
 @server.tool(
     name="update_cart_item",
+    annotations=_hints(destructive=True, idempotent=True),
     title="Change or remove a cart line",
     description=(
         "Set an absolute quantity for a dish already in the cart; 0 removes it. "
@@ -492,6 +532,7 @@ async def update_cart_item(
 
 @server.tool(
     name="clear_cart",
+    annotations=_hints(destructive=True, idempotent=True),
     title="Empty the cart",
     description=(
         "Remove everything from the cart. Use this only when the user has "
@@ -532,6 +573,7 @@ async def clear_cart(
 
 @server.tool(
     name="view_cart",
+    annotations=_hints(read_only=True, idempotent=True),
     title="View the current cart",
     description="The user's active cart with line items, totals and delivery ETA.",
 )
@@ -547,6 +589,7 @@ async def view_cart() -> CartOut:
 
 @server.tool(
     name="preview_order",
+    annotations=_hints(idempotent=False),
     title="Preview the order and get a confirmation id",
     description=(
         "Price the cart and mint a confirmation id. This does NOT place an "
@@ -598,6 +641,7 @@ async def preview_order(
 
 @server.tool(
     name="place_order",
+    annotations=_hints(idempotent=True),
     title="Place the order",
     description=(
         "Place the previewed order. Requires a valid, unexpired, unused "
@@ -630,6 +674,7 @@ async def place_order(
 
 @server.tool(
     name="track_order",
+    annotations=_hints(read_only=True, idempotent=True),
     title="Track an order",
     description=(
         "Current status and full timeline for one of this user's orders. "
@@ -648,6 +693,7 @@ async def track_order(
 
 @server.tool(
     name="cancel_order",
+    annotations=_hints(destructive=True, idempotent=True),
     title="Cancel an order",
     description=(
         "Cancel an order that has not been picked up yet. Only PLACED and "

@@ -359,6 +359,41 @@ async def history(session: AsyncSession, user_id: str, *, limit: int = 10) -> li
     ]
 
 
+async def void_confirmations(session: AsyncSession, user) -> int:  # noqa: ANN001
+    """Retire every live confirmation for this user. Returns how many.
+
+    A confirmation means "the user was shown exactly this and said yes to
+    exactly this". The moment they ask for something else, it stops meaning
+    that - and a bare "yes" is then answering a question nobody can identify.
+
+    The concrete failure: cart holds a Fruit Custard with a live
+    confirmation; the user asks for something spicy; add_to_cart is refused
+    because it is a different restaurant; Genie asks what to do. "yes" now
+    reaches place_order with the custard's confirmation still valid, and the
+    user receives a dessert they had moved on from. The cart fingerprint does
+    not catch it, because the cart never changed - only the intent did.
+
+    So a refused cart mutation retires the confirmation. The cost is one
+    extra preview_order on the next turn; the alternative is occasionally
+    ordering the wrong food.
+    """
+    now = datetime.now(UTC)
+    rows = await session.scalars(
+        select(OrderConfirmation).where(
+            OrderConfirmation.user_id == user.id,
+            OrderConfirmation.consumed_at.is_(None),
+            OrderConfirmation.expires_at > now,
+        )
+    )
+    voided = 0
+    for row in rows:
+        row.expires_at = now
+        voided += 1
+    if voided:
+        await session.flush()
+    return voided
+
+
 async def live_confirmation(session: AsyncSession, user) -> OrderConfirmation | None:  # noqa: ANN001
     """The unconsumed, unexpired confirmation matching the cart as it stands.
 

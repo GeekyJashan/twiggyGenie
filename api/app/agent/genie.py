@@ -30,7 +30,12 @@ from anthropic import AsyncAnthropic
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-from app.agent.gating import is_affirmation, needs_clarification, stated_budget
+from app.agent.gating import (
+    is_affirmation,
+    needs_clarification,
+    stated_budget,
+    states_cart_replacement,
+)
 from app.agent.model_params import build_params
 from app.agent.pricing import Usage
 from app.agent.prompts import CLARIFY_SYSTEM_PROMPT, SYSTEM_PROMPT
@@ -55,6 +60,9 @@ MCP_ATTEMPTS = settings.mcp_tool_attempts
 #: Tools that change state. A retried call must not apply twice, so each is
 #: given a key derived from the model's own tool_use id - stable across
 #: retries of that call, different for a genuinely new call.
+#: Cart changes whose refusal means the user's intent has moved on.
+CART_MUTATIONS = {"add_to_cart", "update_cart_item", "clear_cart"}
+
 MUTATING_TOOLS = {
     "add_to_cart",
     "update_cart_item",
@@ -159,8 +167,8 @@ def _flatten_tool_result(result) -> str:  # noqa: ANN001
 # --------------------------------------------------------------------------
 
 
-async def _turn_context(user: User) -> tuple[bool, str | None]:
-    """(cart_is_empty, the live confirmation id) straight from the database.
+async def _turn_context(user: User) -> tuple[bool, str | None, int]:
+    """(cart_is_empty, live confirmation id, item count) from the database.
 
     The id matters because conversation history is text only: the previous
     turn's tool results are not replayed to the model, so it cannot remember
@@ -172,8 +180,20 @@ async def _turn_context(user: User) -> tuple[bool, str | None]:
         view = await cart_service.view(session, user)
         confirmation = await order_service.live_confirmation(session, user)
         confirmation_id = confirmation.id if confirmation else None
+        item_count = view.item_count
         await session.commit()
-    return view.is_empty, confirmation_id
+    return view.is_empty, confirmation_id, item_count
+
+
+async def _void_confirmations(user: User) -> None:
+    """Retire this user's live confirmations, in their own session.
+
+    Its own session because the caller is mid-turn and may still be holding
+    results from another one; this write must land regardless.
+    """
+    async with SessionLocal() as session:
+        await order_service.void_confirmations(session, user)
+        await session.commit()
 
 
 def _tools_for_turn(
@@ -266,7 +286,7 @@ class Genie:
         history = list(history or [])
         result = TurnResult(model=self.model)
 
-        cart_is_empty, confirmation_id = await _turn_context(user)
+        cart_is_empty, confirmation_id, cart_items = await _turn_context(user)
         affirmed = is_affirmation(message)
 
         # Gate 1: ask or act?
@@ -326,9 +346,11 @@ class Genie:
                             history=history,
                             message=message,
                             result=result,
+                            user=user,
                             confirmation_id=(
                                 confirmation_id if allow_place_order else None
                             ),
+                            cart_items=cart_items,
                         ):
                             yield event
         except Exception as exc:  # surfaced, never swallowed
@@ -347,11 +369,18 @@ class Genie:
         history: list[dict[str, Any]],
         message: str,
         result: TurnResult,
+        user: User,
         confirmation_id: str | None = None,
+        cart_items: int = 0,
     ) -> AsyncIterator[dict[str, Any]]:
         # Read once per turn from what the user actually typed, not from the
         # model's interpretation of it.
         budget_cap = stated_budget(message)
+
+        # "Swap that for X" is consent to lose what is in the cart - but only
+        # while "that" can mean one thing. With two lines in the cart the
+        # user has not said which, so the model has to go and ask.
+        discard_ok = states_cart_replacement(message) and cart_items == 1
 
         system = SYSTEM_PROMPT
         if confirmation_id:
@@ -418,9 +447,18 @@ class Genie:
                     "name": block.name,
                     "input": block.input,
                 }
-                record = await self._call_tool(mcp, block, budget_cap=budget_cap)
+                record = await self._call_tool(
+                    mcp, block, budget_cap=budget_cap, discard_ok=discard_ok
+                )
                 result.tool_calls.append(record)
                 yield {"type": "tool_result", **record}
+
+                # A refused cart change means the user has asked for
+                # something other than what the live confirmation describes.
+                # Retire it, so the next bare "yes" cannot place an order
+                # they have already moved on from.
+                if not record["ok"] and block.name in CART_MUTATIONS:
+                    await _void_confirmations(user)
 
                 tool_results.append(
                     {
@@ -458,6 +496,7 @@ class Genie:
         block,  # noqa: ANN001
         *,
         budget_cap: int | None = None,
+        discard_ok: bool = False,
     ) -> dict[str, Any]:
         """Invoke one MCP tool, retrying transport failures.
 
@@ -479,6 +518,14 @@ class Genie:
             # call and identical across retries of that call, which is
             # exactly what the key has to be.
             arguments["idempotency_key"] = f"genie-{block.id}"
+
+        if block.name == "clear_cart" and discard_ok:
+            # The user asked for the swap in words, and the cart holds one
+            # line, so "that" is unambiguous. Setting the flag here rather
+            # than letting the model set it keeps the rule where it belongs:
+            # consent comes from the user's sentence, never from the model
+            # deciding it has enough reason.
+            arguments["confirm_discard"] = True
 
         if block.name == "preview_order" and budget_cap is not None:
             # preview_order's hard budget check only fires on a cap someone

@@ -36,7 +36,10 @@ def check_budget(
         rule="budget",
         message=f"Blocked: {context} total is Rs {total}, over the Rs {cap} limit.",
         details={"total": total, "cap": cap, "over_by": total - cap},
-        suggestion="Reduce quantity or choose cheaper dishes, then preview again.",
+        suggestion=(
+            "Offer to reduce the quantity or pick a cheaper dish, then "
+            "preview again."
+        ),
     )
 
 

@@ -87,6 +87,17 @@ export function activeSession(): Session | null {
   return loadSessions().find((s) => s.id === id) ?? null;
 }
 
+/**
+ * A fresh conversation on the account that is already signed in.
+ *
+ * Distinct from `startSession`, which mints a new Twiggy user. "New chat"
+ * should not sign anyone out - that was the original mistake here: it sent
+ * the user back to the auth screen when all they wanted was a clean slate.
+ */
+export function newChat(token: string, profile: Profile): Session {
+  return startSession(token, profile);
+}
+
 export function startSession(token: string, profile: Profile): Session {
   const session: Session = {
     id: crypto.randomUUID(),

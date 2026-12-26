@@ -7,13 +7,17 @@ export function SessionMenu({
   sessions,
   activeId,
   onSwitch,
-  onNew,
+  onNewChat,
+  onAddAccount,
   onForget,
 }: {
   sessions: Session[];
   activeId: string | null;
   onSwitch: (id: string) => void;
-  onNew: () => void;
+  /** Same account, clean slate. */
+  onNewChat: () => void;
+  /** A different Twiggy user - this one does go via the auth screen. */
+  onAddAccount: () => void;
   onForget: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -53,11 +57,22 @@ export function SessionMenu({
             className="menu-new"
             onClick={() => {
               setOpen(false);
-              onNew();
+              onNewChat();
             }}
           >
             <Icon name="sparkle" size={13} />
-            New session
+            New chat
+            <span className="menu-hint">same account</span>
+          </button>
+          <button
+            className="menu-new secondary"
+            onClick={() => {
+              setOpen(false);
+              onAddAccount();
+            }}
+          >
+            <Icon name="user" size={13} />
+            Add another account
           </button>
 
           {sessions.length > 0 && <div className="menu-label">Recent</div>}

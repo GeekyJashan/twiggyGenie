@@ -1387,6 +1387,21 @@ pre,
   border-color: transparent;
 }
 
+.menu-new.secondary {
+  color: var(--text-2);
+  font-weight: 500;
+}
+.menu-new.secondary:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.menu-hint {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 400;
+}
+
 .menu-label {
   padding: var(--s2) var(--s3) 4px;
   color: var(--text-3);

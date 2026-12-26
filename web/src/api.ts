@@ -129,6 +129,16 @@ export async function getCart(token: string) {
   );
 }
 
+/** Empty the cart. Used when starting a fresh chat on the same account. */
+export async function clearCart(token: string): Promise<Cart> {
+  return json(
+    await fetch(`${API_BASE}/api/cart`, {
+      method: "DELETE",
+      headers: authHeaders(token),
+    }),
+  );
+}
+
 export async function getOrders(token: string) {
   return json<Order[]>(
     await fetch(`${API_BASE}/api/orders`, { headers: authHeaders(token) }),

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   cancelOrder,
   chat,
+  clearCart,
   getCart,
   getOrders,
   trackOrder,
@@ -25,6 +26,7 @@ import { SessionMenu } from "./components/SessionMenu";
 import { SessionMeta, TurnMeta, type TurnMetrics } from "./components/TurnMeta";
 import {
   activeSession,
+  newChat,
   forgetSession,
   loadSessions,
   saveSession,
@@ -146,6 +148,27 @@ export default function App() {
     setCart(null);
     setOrder(null);
     setSessions(loadSessions());
+  }
+
+  /**
+   * A clean slate on the same account. The cart is emptied server-side as
+   * well: leaving items behind means the next "yes" could place an order the
+   * user had mentally abandoned, and the cart panel would show lines with no
+   * conversation explaining them.
+   */
+  async function beginNewChat() {
+    if (!token || !profile) return;
+    try {
+      await clearCart(token);
+    } catch {
+      /* a stale cart is not worth blocking a new chat over */
+    }
+    const session = newChat(token, profile);
+    setSessions(loadSessions());
+    setActiveId(session.id);
+    setTurns([]);
+    setCart(null);
+    setOrder(null);
   }
 
   function reset() {
@@ -310,7 +333,8 @@ export default function App() {
           sessions={sessions}
           activeId={activeId}
           onSwitch={(id) => apply(switchTo(id))}
-          onNew={() => setStartingNew(true)}
+          onNewChat={() => void beginNewChat()}
+          onAddAccount={() => setStartingNew(true)}
           onForget={(id) => apply(forgetSession(id))}
         />
         <button className="ghost" onClick={reset}>

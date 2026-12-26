@@ -81,6 +81,31 @@ async def resolve_token(session: AsyncSession, raw: str | None) -> User | None:
     return await session.get(User, record.user_id)
 
 
+async def revoke_token(session: AsyncSession, raw: str | None) -> bool:
+    """Stop a bearer token working, immediately and for everyone.
+
+    This is the write half of the check in ``resolve_token``. Without it the
+    ``revoked_at`` column was read on every request and set by nothing, which
+    made the reason this design exists - "a stolen token must stop working
+    the moment the row is revoked", the thing opaque tokens buy over a signed
+    JWT - a claim the code did not actually support. Signing out dropped the
+    token from the browser and left it valid on the server for thirty days.
+
+    Returns False when the token is already unusable, so a repeated sign-out
+    is not an error.
+    """
+    if not raw:
+        return False
+    record = await session.scalar(
+        select(AuthToken).where(AuthToken.token_hash == hash_token(raw.strip()))
+    )
+    if record is None or record.revoked_at is not None:
+        return False
+    record.revoked_at = datetime.now(UTC)
+    await session.flush()
+    return True
+
+
 def bearer_from_header(header: str | None) -> str | None:
     """Pull the token out of an ``Authorization: Bearer ...`` header."""
     if not header:

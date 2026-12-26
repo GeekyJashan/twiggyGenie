@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, status
+from typing import Annotated
+
+from fastapi import APIRouter, Header, HTTPException, status
 from sqlalchemy import func, select
 
 from app.accounts import create_user, update_profile
@@ -10,7 +12,7 @@ from app.deps import SessionDep, UserDep, http_error
 from app.models import User
 from app.policy import PolicyViolation
 from app.schemas import LoginIn, ProfileOut, ProfileUpdateIn, SignupIn, TokenOut
-from app.security import issue_token, verify_password
+from app.security import bearer_from_header, issue_token, revoke_token, verify_password
 from app.serializers import profile_out
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -54,6 +56,22 @@ async def login(body: LoginIn, session: SessionDep) -> TokenOut:
     token = await issue_token(session, user, label="login")
     await session.commit()
     return TokenOut(token=token, user_id=user.id, profile=profile_out(user))
+
+
+@router.post("/logout", status_code=status.HTTP_200_OK)
+async def logout(
+    session: SessionDep,
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, bool]:
+    """Revoke the presented bearer token.
+
+    Deliberately not behind UserDep: an expired or already-revoked token
+    should get a calm "already signed out" rather than a 401, because the
+    caller's intent is satisfied either way.
+    """
+    revoked = await revoke_token(session, bearer_from_header(authorization))
+    await session.commit()
+    return {"revoked": revoked}
 
 
 @router.get("/me", response_model=ProfileOut)

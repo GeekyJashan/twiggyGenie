@@ -25,6 +25,63 @@ from app.policy import DishFacts, UserProfile, partition_dishes, summarise_block
 from app.policy.hours import describe_hours, is_within_hours
 from app.policy.sanitize import sanitise
 
+#: Words that describe a dish rather than name one. A model asked for
+#: "something spicy" will reasonably put "spicy" in `query`, but `query` is a
+#: name match - no dish is called "spicy", so the search returned nothing and
+#: the agent concluded the city had no open restaurants. These are lifted out
+#: of the free text and turned into the filters they actually mean.
+_DESCRIPTORS: dict[str, dict[str, object]] = {
+    "spicy": {"min_spice": 3},
+    "very spicy": {"min_spice": 4},
+    "extra spicy": {"min_spice": 4},
+    "hot": {"min_spice": 3},
+    "teekha": {"min_spice": 3},
+    "mild": {"max_spice": 2},
+    "not spicy": {"max_spice": 1},
+    "less spicy": {"max_spice": 2},
+    "halka": {"max_spice": 2},
+    "light": {"max_spice": 2},
+    "jain": {"jain_only": True},
+    "veg": {"veg_only": True},
+    "vegetarian": {"veg_only": True},
+    "cheap": {"max_price": 200},
+    "budget": {"max_price": 200},
+    "sasta": {"max_price": 200},
+}
+
+#: Words that carry no filtering meaning at all and should simply be dropped
+#: rather than treated as part of a dish name.
+_FILLER = {
+    "something", "anything", "some", "a", "an", "the", "food", "dish",
+    "dishes", "meal", "order", "please", "me", "for", "kuch", "koi",
+    "good", "nice", "best", "tasty",
+}
+
+
+def split_descriptors(query: str | None) -> tuple[str | None, dict[str, object]]:
+    """Separate a free-text query into a name fragment and real filters.
+
+    ``"something spicy"`` -> ``(None, {"min_spice": 3})``
+    ``"spicy paneer"``    -> ``("paneer", {"min_spice": 3})``
+    ``"Spice House 7"``   -> ``("Spice House 7", {})``
+    """
+    if not query or not query.strip():
+        return None, {}
+
+    text = query.strip()
+    lowered = text.lower()
+    filters: dict[str, object] = {}
+
+    # Longest phrases first, so "not spicy" is not consumed by "spicy".
+    for phrase in sorted(_DESCRIPTORS, key=len, reverse=True):
+        if re.search(rf"\b{re.escape(phrase)}\b", lowered):
+            filters.update(_DESCRIPTORS[phrase])
+            lowered = re.sub(rf"\b{re.escape(phrase)}\b", " ", lowered)
+
+    remaining = [w for w in re.findall(r"[\w']+", lowered) if w not in _FILLER]
+    return (" ".join(remaining).strip() or None), filters
+
+
 #: "Spice House 7" -> trailing index 7. The dataset names every restaurant
 #: "<Label> <n>" where n is its row number, so the number is a reliable id hint
 #: even when the label does not match.
@@ -174,11 +231,31 @@ async def resolve_restaurant_reference(
     return candidates
 
 
+def apply_descriptors(filters: SearchFilters) -> SearchFilters:
+    """Rewrite a descriptor-laden query into explicit filters.
+
+    Filters the caller set explicitly always win - an inferred value never
+    overrides something asked for directly.
+    """
+    name, inferred = split_descriptors(filters.query)
+    if name == filters.query and not inferred:
+        return filters
+
+    from dataclasses import replace
+
+    updates: dict[str, object] = {"query": name}
+    for key, value in inferred.items():
+        if getattr(filters, key) in (None, False):
+            updates[key] = value
+    return replace(filters, **updates)  # type: ignore[arg-type]
+
+
 async def search(
     session: AsyncSession,
     user,  # noqa: ANN001 - duck-typed User row
     filters: SearchFilters,
 ) -> SearchOutcome:
+    filters = apply_descriptors(filters)
     profile = UserProfile.from_model(user)
     user_lat, user_lng = coords_for(user)
 

@@ -269,7 +269,16 @@ async def get_preferences() -> PreferencesOut:
 async def search_restaurants(
     query: Annotated[
         str | None,
-        Field(default=None, description="Free text matching a dish or restaurant name."),
+        Field(
+            default=None,
+            description=(
+                "A dish or restaurant NAME, e.g. 'Paneer Butter Masala' or "
+                "'Spice House 7'. Not a description: for 'spicy' use "
+                "min_spice, for 'cheap' use max_price, for 'veg' use "
+                "veg_only. Descriptor words are translated to those filters "
+                "automatically, but passing them directly is clearer."
+            ),
+        ),
     ] = None,
     cuisine: Annotated[
         str | None,

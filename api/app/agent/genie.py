@@ -159,13 +159,21 @@ def _flatten_tool_result(result) -> str:  # noqa: ANN001
 # --------------------------------------------------------------------------
 
 
-async def _turn_context(user: User) -> tuple[bool, bool]:
-    """(cart_is_empty, a live confirmation exists) straight from the database."""
+async def _turn_context(user: User) -> tuple[bool, str | None]:
+    """(cart_is_empty, the live confirmation id) straight from the database.
+
+    The id matters because conversation history is text only: the previous
+    turn's tool results are not replayed to the model, so it cannot remember
+    a confirmation_id it was given a turn ago. Without this it has no way to
+    place the order except to preview all over again - which is exactly what
+    it did before this was passed through.
+    """
     async with SessionLocal() as session:
         view = await cart_service.view(session, user)
         confirmation = await order_service.live_confirmation(session, user)
+        confirmation_id = confirmation.id if confirmation else None
         await session.commit()
-    return view.is_empty, confirmation is not None
+    return view.is_empty, confirmation_id
 
 
 def _tools_for_turn(
@@ -240,7 +248,7 @@ class Genie:
         history = list(history or [])
         result = TurnResult(model=self.model)
 
-        cart_is_empty, has_confirmation = await _turn_context(user)
+        cart_is_empty, confirmation_id = await _turn_context(user)
         affirmed = is_affirmation(message)
 
         # Gate 1: ask or act?
@@ -252,7 +260,7 @@ class Genie:
         result.gate_reason = gate.reason
 
         # Gate 2: may the model order?
-        allow_place_order = has_confirmation and affirmed
+        allow_place_order = bool(confirmation_id) and affirmed
         result.place_order_offered = allow_place_order
 
         yield {
@@ -300,6 +308,9 @@ class Genie:
                             history=history,
                             message=message,
                             result=result,
+                            confirmation_id=(
+                                confirmation_id if allow_place_order else None
+                            ),
                         ):
                             yield event
         except Exception as exc:  # surfaced, never swallowed
@@ -317,7 +328,23 @@ class Genie:
         history: list[dict[str, Any]],
         message: str,
         result: TurnResult,
+        confirmation_id: str | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
+        system = SYSTEM_PROMPT
+        if confirmation_id:
+            # Handed over explicitly rather than hoped for: the model cannot
+            # recall an id from a previous turn's tool result, because history
+            # carries text only. The id is still server-minted and re-verified
+            # on use, so telling the model about it grants no new authority.
+            system += (
+                "\n\n## This turn\n\n"
+                "The user has agreed and a live confirmation already exists "
+                f"for their current cart: `{confirmation_id}`.\n\n"
+                "Call place_order with exactly that confirmation_id now. Do "
+                "not search, do not add anything, do not preview again - the "
+                "cart is already priced and they have said yes."
+            )
+
         messages: list[dict[str, Any]] = [*history, {"role": "user", "content": message}]
         emitted_text = False
 
@@ -333,7 +360,7 @@ class Genie:
 
             async with self._client.messages.stream(
                 model=self.model,
-                system=SYSTEM_PROMPT,
+                system=system,
                 tools=tools,
                 messages=messages,
                 # Thinking and effort are shaped per model: adaptive thinking

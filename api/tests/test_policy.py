@@ -459,3 +459,53 @@ class TestOrderableGating:
     def test_open_restaurant_is_allowed_by_default(self):
         """With enforcement off, hours are reported but do not block."""
         assert check_restaurant_open(self.restaurant()) is None
+
+
+# --------------------------------------------------------------------------
+# Query descriptors
+# --------------------------------------------------------------------------
+
+
+class TestQueryDescriptors:
+    """`query` is a name match. A model asked for "something spicy" will put
+    "spicy" there anyway, and no dish is named "spicy" - the search returned
+    nothing and the agent reported the city had no open restaurants. These
+    words are lifted into the filters they actually mean."""
+
+    def test_a_bare_descriptor_becomes_a_filter(self):
+        from app.commerce.search import split_descriptors
+
+        assert split_descriptors("spicy") == (None, {"min_spice": 3})
+
+    def test_filler_words_are_dropped(self):
+        from app.commerce.search import split_descriptors
+
+        assert split_descriptors("something spicy") == (None, {"min_spice": 3})
+
+    def test_a_real_name_survives_alongside_the_filter(self):
+        from app.commerce.search import split_descriptors
+
+        name, filters = split_descriptors("spicy paneer")
+        assert name == "paneer"
+        assert filters == {"min_spice": 3}
+
+    def test_longer_phrases_win(self):
+        """'not spicy' must not be eaten by 'spicy'."""
+        from app.commerce.search import split_descriptors
+
+        _, filters = split_descriptors("not spicy noodles")
+        assert filters == {"max_spice": 1}
+
+    def test_a_restaurant_name_is_left_alone(self):
+        from app.commerce.search import split_descriptors
+
+        name, filters = split_descriptors("Spice House 7")
+        assert name == "spice house 7"
+        assert filters == {}
+
+    def test_explicit_filters_are_never_overridden(self):
+        from app.commerce.search import SearchFilters, apply_descriptors
+
+        out = apply_descriptors(SearchFilters(query="spicy", min_spice=5))
+        assert out.min_spice == 5, "an inferred value must not beat an explicit one"
+        assert out.query is None

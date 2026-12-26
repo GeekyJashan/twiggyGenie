@@ -27,7 +27,16 @@ class Settings(BaseSettings):
     # --- agent ----------------------------------------------------------
     anthropic_api_key: str = ""
     genie_model: str = "claude-opus-5"
-    genie_max_steps: int = 12
+    #: Hard ceiling on tool-calling rounds in a single Genie turn. A turn
+    #: that hits it is stopped and reported rather than left to spin.
+    genie_max_steps: int = 20
+    #: Attempts for the model call itself, handled by the Anthropic SDK
+    #: (overloaded, rate limited, 5xx, connection errors).
+    genie_max_retries: int = 4
+    #: Seconds before a single model call is abandoned.
+    genie_timeout_seconds: float = 120.0
+    #: Attempts for one MCP tool call when the transport fails.
+    mcp_tool_attempts: int = 3
 
     # --- policy knobs ---------------------------------------------------
     # M5: "asks again above Rs 2,000"
@@ -46,6 +55,12 @@ class Settings(BaseSettings):
     # so switching these on is a config change, not a code change.
     delivery_fee_rupees: int = 0
     tax_rate: float = 0.0
+    #: Recycle pooled connections before Supabase's pooler drops them.
+    db_pool_recycle_seconds: int = 240
+    db_pool_size: int = 5
+    db_max_overflow: int = 5
+    #: Attempts for a database operation that failed at the connection level.
+    db_max_attempts: int = 3
     # Order simulator: real minutes per lifecycle step (compressed for demos).
     simulator_speedup: float = 60.0
 

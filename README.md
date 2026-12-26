@@ -102,17 +102,21 @@ The second is both better UX and what the brief asks for. **33/40 → 40/40.**
 ## Test suite
 
 ```
-78 passed
+104 passed
 ```
 
-- **53 unit tests** over the policy engine — no database, no network, no model,
+- **72 unit tests** over the policy engine and the retry logic — no database, no network, no model,
   0.06s. The diet matrix, the allergen tripwire (including that `Fish Fry` must
   *not* be flagged as shellfish), fingerprint invalidation, and every
-  confirmation failure mode.
-- **25 integration tests** against a live server — the eval-token contract,
+  confirmation failure mode; plus which failures are worth retrying and
+  which must fail immediately.
+- **32 integration tests** against a live server — the eval-token contract,
   guardrails over HTTP, the order lifecycle, cross-user isolation, and the MCP
   endpoint. Skipped automatically when no server is running, and they can be
-  pointed at the deployment with `TWIGGY_BASE_URL`.
+  pointed at the deployment with `TWIGGY_BASE_URL`. Includes the
+  idempotency cases: a retried `add_to_cart` adds once, a retried
+  `place_order` returns the same order, and the control case proving a
+  repeat *without* a key really does repeat.
 
 ---
 
@@ -212,6 +216,26 @@ All ten carry typed input **and** output schemas.
 `search_restaurants` returns `no_match_reason` and `blocked_by_rule` counts when
 nothing matches, so the agent can say *"all 125 Chinese dishes here contain
 soy"* instead of an unexplained empty list.
+
+The five mutating tools also accept an **`idempotency_key`**: a retry carrying
+the same key replays the original response instead of acting twice. Over REST
+the same thing is the `Idempotency-Key` header.
+
+```bash
+# Sent twice, adds once.
+curl -X POST $API/api/cart/items \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Idempotency-Key: add-paneer-1' \
+  -H 'content-type: application/json' \
+  -d '{"dish_id":"D0001","quantity":2}'
+```
+
+Retries are layered to match: the Anthropic SDK retries overloads and 5xx
+(4 attempts), MCP tool calls retry transport failures (3 attempts) but never a
+guardrail refusal, and the connection pool pre-pings and recycles because
+Supabase's pooler drops idle connections. A single Genie turn is capped at
+**20 tool-calling rounds**, and hitting the cap is reported rather than
+silently truncating the reply.
 
 ## Guardrails
 

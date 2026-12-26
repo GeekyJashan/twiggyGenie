@@ -18,6 +18,7 @@ because three things here are not the model's decision:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from collections.abc import AsyncIterator
@@ -37,12 +38,29 @@ from app.commerce import orders as order_service
 from app.config import settings
 from app.db import SessionLocal
 from app.models import User
+from app.retry import with_retries
 
 #: Never offered to the model until the user has actually agreed.
 GATED_TOOLS = {"place_order"}
 
-#: Hard ceiling on tool calls per turn, so a confused model cannot loop.
+#: Hard ceiling on tool-calling rounds per turn, so a confused model cannot
+#: spin. Hitting it ends the turn with an honest message rather than silence.
 MAX_STEPS = settings.genie_max_steps
+
+#: Transport failures worth repeating for a single MCP call. A tool that
+#: mutates state is given an idempotency key first, so a repeat is safe.
+MCP_ATTEMPTS = settings.mcp_tool_attempts
+
+#: Tools that change state. A retried call must not apply twice, so each is
+#: given a key derived from the model's own tool_use id - stable across
+#: retries of that call, different for a genuinely new call.
+MUTATING_TOOLS = {
+    "add_to_cart",
+    "update_cart_item",
+    "preview_order",
+    "place_order",
+    "cancel_order",
+}
 
 
 @dataclass
@@ -57,6 +75,9 @@ class TurnResult:
     gate_reason: str = ""
     asked_clarifying_question: bool = False
     place_order_offered: bool = False
+    #: True when the turn was cut short by MAX_STEPS rather than finishing.
+    hit_step_limit: bool = False
+    steps_used: int = 0
     messages: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -69,6 +90,9 @@ class TurnResult:
             "gate_reason": self.gate_reason,
             "asked_clarifying_question": self.asked_clarifying_question,
             "place_order_offered": self.place_order_offered,
+            "hit_step_limit": self.hit_step_limit,
+            "steps_used": self.steps_used,
+            "max_steps": MAX_STEPS,
         }
 
 
@@ -96,6 +120,24 @@ def _mcp_tools_to_anthropic(mcp_tools) -> list[dict[str, Any]]:  # noqa: ANN001
             }
         )
     return tools
+
+
+def _is_transport_error(exc: BaseException) -> bool:
+    """Whether an MCP call failed to reach the server, rather than being
+    answered with a refusal."""
+    import httpx2
+
+    return isinstance(
+        exc,
+        (
+            httpx2.TransportError,
+            httpx2.HTTPStatusError,
+            ConnectionError,
+            TimeoutError,
+            asyncio.TimeoutError,
+            OSError,
+        ),
+    )
 
 
 def _flatten_tool_result(result) -> str:  # noqa: ANN001
@@ -144,7 +186,14 @@ class Genie:
     def __init__(self, base_url: str | None = None, model: str | None = None) -> None:
         self.base_url = (base_url or settings.public_base_url).rstrip("/")
         self.model = model or settings.genie_model
-        self._client = AsyncAnthropic(api_key=settings.anthropic_api_key or None)
+        # The SDK retries overloads, rate limits, 5xx and connection errors
+        # with its own backoff. A model call is a read as far as our data is
+        # concerned, so repeating one is always safe.
+        self._client = AsyncAnthropic(
+            api_key=settings.anthropic_api_key or None,
+            max_retries=settings.genie_max_retries,
+            timeout=settings.genie_timeout_seconds,
+        )
 
     async def run_turn(
         self,
@@ -266,7 +315,8 @@ class Genie:
         messages: list[dict[str, Any]] = [*history, {"role": "user", "content": message}]
         emitted_text = False
 
-        for _ in range(MAX_STEPS):
+        for step in range(1, MAX_STEPS + 1):
+            result.steps_used = step
             # The model often narrates before a tool call ("let me check...")
             # and again after the results. Those are separate text blocks from
             # separate iterations, so without a break they run together into
@@ -274,6 +324,7 @@ class Genie:
             if emitted_text:
                 yield {"type": "text", "text": "\n\n"}
                 emitted_text = False
+
             async with self._client.messages.stream(
                 model=self.model,
                 max_tokens=4096,
@@ -310,23 +361,7 @@ class Genie:
                     "name": block.name,
                     "input": block.input,
                 }
-                call_started = time.perf_counter()
-                try:
-                    raw = await mcp.call_tool(block.name, dict(block.input or {}))
-                    payload = _flatten_tool_result(raw)
-                    is_error = bool(raw.is_error)
-                except Exception as exc:
-                    payload = f"Tool transport error: {exc}"
-                    is_error = True
-
-                elapsed = int((time.perf_counter() - call_started) * 1000)
-                record = {
-                    "name": block.name,
-                    "input": dict(block.input or {}),
-                    "ok": not is_error,
-                    "result": payload[:4000],
-                    "latency_ms": elapsed,
-                }
+                record = await self._call_tool(mcp, block)
                 result.tool_calls.append(record)
                 yield {"type": "tool_result", **record}
 
@@ -334,8 +369,8 @@ class Genie:
                     {
                         "type": "tool_result",
                         "tool_use_id": block.id,
-                        "content": payload,
-                        "is_error": is_error,
+                        "content": record["result"],
+                        "is_error": not record["ok"],
                     }
                 )
 
@@ -343,11 +378,64 @@ class Genie:
             # keeps working.
             messages.append({"role": "user", "content": tool_results})
 
-        result.reply = result.reply or (
-            "I am going round in circles on this one. Could you tell me a bit "
-            "more about what you would like?"
-        )
+        # Fell out of the loop: the model kept calling tools for MAX_STEPS
+        # rounds without producing an answer. Say so rather than going quiet.
+        result.hit_step_limit = True
         result.messages = messages
+        if not result.reply:
+            result.reply = (
+                "I am going round in circles on this one - I have tried "
+                f"{MAX_STEPS} steps without getting there. Could you tell me a "
+                "bit more about what you would like?"
+            )
+            yield {"type": "text", "text": result.reply}
+        yield {
+            "type": "step_limit",
+            "steps": MAX_STEPS,
+            "message": "Turn stopped at the step limit.",
+        }
+
+    async def _call_tool(self, mcp: ClientSession, block) -> dict[str, Any]:  # noqa: ANN001
+        """Invoke one MCP tool, retrying transport failures.
+
+        A tool that changes state is given an idempotency key derived from the
+        model's own ``tool_use`` id. That id is fixed for this call, so a retry
+        carries the same key and the server replays the first result instead of
+        applying the change twice; a genuinely new call has a new id and so a
+        new key.
+
+        A tool error (a guardrail refusal) is *not* retried - it is a decision,
+        not a failure, and repeating it would only waste a round trip.
+        """
+        arguments = dict(block.input or {})
+        if block.name in MUTATING_TOOLS and "idempotency_key" not in arguments:
+            arguments["idempotency_key"] = f"genie-{block.id}"
+
+        started = time.perf_counter()
+
+        async def invoke():
+            return await mcp.call_tool(block.name, arguments)
+
+        try:
+            raw = await with_retries(
+                invoke,
+                attempts=MCP_ATTEMPTS,
+                label=f"mcp:{block.name}",
+                retry_on=_is_transport_error,
+            )
+            payload = _flatten_tool_result(raw)
+            is_error = bool(raw.is_error)
+        except Exception as exc:
+            payload = f"Tool transport error after {MCP_ATTEMPTS} attempts: {exc}"
+            is_error = True
+
+        return {
+            "name": block.name,
+            "input": {k: v for k, v in arguments.items() if k != "idempotency_key"},
+            "ok": not is_error,
+            "result": payload[:4000],
+            "latency_ms": int((time.perf_counter() - started) * 1000),
+        }
 
     async def _ask_one_question(
         self,

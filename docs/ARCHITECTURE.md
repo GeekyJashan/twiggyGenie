@@ -181,6 +181,67 @@ Closed restaurants are checked at `add_to_cart`, **re-checked** at
 `preview_order`, and **re-checked again** at `place_order`, because a
 restaurant can close in the seconds between those calls.
 
+## Retries and idempotency
+
+Two halves of the same problem: a request that times out leaves the client
+unable to tell whether it was applied.
+
+**Retry only what is safe to repeat.** `app/retry.py` distinguishes a
+connection-level failure (the request never landed, or the connection died
+before the reply) from an application error. The first is retried with
+jittered exponential backoff; the second fails on the first attempt, because
+retrying a bug just makes it three times slower. Jitter matters: without it
+every in-flight request retries at the same instant after a blip and knocks
+the database over again.
+
+| Layer | Policy |
+|---|---|
+| Database connections | `pool_pre_ping` + `pool_recycle=240s`, because Supabase's pooler drops idle connections |
+| Model calls | Anthropic SDK, 4 attempts, 120s timeout - overloads, rate limits, 5xx |
+| MCP tool calls | 3 attempts, transport errors only; a guardrail refusal is a decision, not a failure, and is never retried |
+
+**Idempotency keys make the unsafe repeats safe.** `app/idempotency.py`
+implements the conventional protocol: a key reserves a row, the response is
+stored against it, and a repeat with the same key and the same body replays
+that response instead of acting again. The same key with a *different* body is
+a 409, because that is a client bug rather than a retry.
+
+Two phases - reserve in its own transaction, then run and store - so a crash
+mid-operation cannot leave a key that silently swallows a later retry. A
+failed operation releases its reservation, or the key would be poisoned and
+every retry would be told the request is still in flight, forever.
+
+Supplied as `Idempotency-Key` over REST and as an `idempotency_key` argument
+on the five mutating MCP tools. Genie fills it in automatically, deriving the
+key from the model's own `tool_use` id: stable across retries of that call,
+different for a genuinely new one.
+
+Keys are scoped per user, so one caller's key can never replay another's
+response.
+
+**`place_order` therefore has two independent protections against a double
+order:** the confirmation id is single-use, so a blind retry can never create
+a second order at all; and the key makes that retry return the original order
+rather than an error. Note the ordering - without a key, replaying a consumed
+confirmation is still refused, so the guardrail the hidden tests exercise is
+unchanged.
+
+### A bug this flushed out, three times
+
+Reading an ORM attribute after `session.rollback()` triggers a refresh, and
+under asyncio that surfaces as `MissingGreenlet` rather than anything naming
+the real problem. It bit the audit logger, then the idempotency release, then
+the router wrappers. The rule now applied everywhere: **capture the scalar you
+need before anything can roll back, and do post-rollback work in a fresh
+session.**
+
+## Agent limits
+
+`genie_max_steps = 20` caps the tool-calling rounds in a single turn. Hitting
+it is not silent: the turn ends with `hit_step_limit`, a `step_limit` event on
+the stream, and a reply that says so, rather than an empty response or an
+unbounded loop.
+
 ## Data model
 
 Dataset ids are the primary keys (`R001`, `D0001`) because the graders call
@@ -196,6 +257,7 @@ break the contract.
 | `order_confirmations` | the handshake above |
 | `orders`, `order_items`, `order_events` | `unit_price` captured at add time |
 | `policy_events` | every refusal, with rule and tool — the audit trail |
+| `idempotency_records` | one retryable request per (user, key), with its stored response |
 
 Tokens are opaque rather than JWTs because revocation has to be immediate: a
 stolen token must stop working the moment the row is deleted, which a

@@ -412,6 +412,36 @@ class OrderEvent(Base):
 # --------------------------------------------------------------------------
 
 
+class IdempotencyRecord(Base):
+    """One retryable request, keyed by the caller's idempotency key.
+
+    Scoped to a user, so one caller's key can never replay another's response.
+    The stored ``response`` is the exact payload the first call returned.
+    """
+
+    __tablename__ = "idempotency_records"
+
+    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    key: Mapped[str] = mapped_column(String(200), nullable=False)
+    endpoint: Mapped[str] = mapped_column(String(60), nullable=False)
+    #: Hash of the operation plus its arguments. The same key with a different
+    #: fingerprint is a client bug, not a retry.
+    request_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="in_progress")
+    response: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "key", name="uq_idempotency_user_key"),
+    )
+
+
 class PolicyEvent(Base):
     """Every guardrail refusal, recorded.
 

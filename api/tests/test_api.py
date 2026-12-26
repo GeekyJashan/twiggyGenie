@@ -440,3 +440,132 @@ class TestMcpEndpoint:
         )
         assert response.status_code == 200
         assert response.json()["result"]["serverInfo"]["name"] == "twiggy"
+
+
+# --------------------------------------------------------------------------
+# Idempotency
+# --------------------------------------------------------------------------
+
+
+class TestIdempotency:
+    """A retried request must not apply twice.
+
+    The network cannot tell a client whether a request that timed out was
+    applied, so these are the cases that matter in production.
+    """
+
+    def test_repeated_add_adds_once(self):
+        token, _ = make_user(city="Bengaluru")
+        dish = first_dish(token)
+        headers = {**auth(token), "Idempotency-Key": "add-once-1"}
+        body = {"dish_id": dish["dish_id"], "quantity": 2}
+
+        first = http.post("/api/cart/items", headers=headers, json=body)
+        second = http.post("/api/cart/items", headers=headers, json=body)
+
+        assert first.status_code == 200
+        assert second.status_code == 200
+        assert first.json() == second.json(), "the replay must be byte-identical"
+        # Without a key the quantity would now be 4.
+        assert http.get("/api/cart", headers=auth(token)).json()["item_count"] == 2
+
+    def test_without_a_key_a_repeat_really_does_repeat(self):
+        """The control case: idempotency is opt-in, and it is doing the work."""
+        token, _ = make_user(city="Bengaluru")
+        dish = first_dish(token)
+        body = {"dish_id": dish["dish_id"], "quantity": 1}
+
+        http.post("/api/cart/items", headers=auth(token), json=body)
+        http.post("/api/cart/items", headers=auth(token), json=body)
+
+        assert http.get("/api/cart", headers=auth(token)).json()["item_count"] == 2
+
+    def test_same_key_different_body_is_a_conflict(self):
+        token, _ = make_user(city="Bengaluru")
+        dish = first_dish(token)
+        headers = {**auth(token), "Idempotency-Key": "reused-key"}
+
+        http.post(
+            "/api/cart/items", headers=headers, json={"dish_id": dish["dish_id"], "quantity": 1}
+        )
+        clash = http.post(
+            "/api/cart/items", headers=headers, json={"dish_id": dish["dish_id"], "quantity": 9}
+        )
+        assert clash.status_code == 409
+        assert clash.json()["detail"]["error"] == "idempotency_conflict"
+
+    def test_place_order_twice_creates_one_order(self):
+        """The case that would otherwise charge someone twice."""
+        token, _ = make_user(city="Bengaluru")
+        dish = first_dish(token)
+        http.post(
+            "/api/cart/items", headers=auth(token), json={"dish_id": dish["dish_id"]}
+        )
+        preview = http.post("/api/orders/preview", headers=auth(token), json={}).json()
+
+        headers = {**auth(token), "Idempotency-Key": "place-once-1"}
+        body = {"confirmation_id": preview["confirmation_id"]}
+
+        first = http.post("/api/orders", headers=headers, json=body)
+        second = http.post("/api/orders", headers=headers, json=body)
+
+        assert first.status_code == 200
+        assert second.status_code == 200
+        assert first.json()["order_id"] == second.json()["order_id"]
+        assert len(http.get("/api/orders", headers=auth(token)).json()) == 1
+
+    def test_a_key_is_scoped_to_its_user(self):
+        """One user's key must never hand another user a cached response."""
+        alice, _ = make_user(city="Delhi")
+        bob, _ = make_user(city="Delhi")
+        dish = first_dish(alice)
+
+        http.post(
+            "/api/cart/items",
+            headers={**auth(alice), "Idempotency-Key": "shared-key"},
+            json={"dish_id": dish["dish_id"], "quantity": 3},
+        )
+        bob_cart = http.post(
+            "/api/cart/items",
+            headers={**auth(bob), "Idempotency-Key": "shared-key"},
+            json={"dish_id": dish["dish_id"], "quantity": 1},
+        )
+        assert bob_cart.status_code == 200
+        assert bob_cart.json()["item_count"] == 1, "Bob must not see Alice's result"
+
+    def test_a_rejected_request_does_not_burn_the_key(self):
+        """A guardrail refusal must leave the key usable, or a client that
+        fixes its request would be stuck."""
+        token, _ = make_user(diet="veg", allergens=["peanut"], city="Bengaluru")
+        headers = {**auth(token), "Idempotency-Key": "after-failure"}
+
+        blocked = http.post(
+            "/api/cart/items", headers=headers, json={"dish_id": "D0156"}
+        )
+        assert blocked.status_code == 400
+        assert blocked.json()["detail"]["error"] == "allergen_blocked"
+
+        dish = first_dish(token)
+        retry = http.post(
+            "/api/cart/items", headers=headers, json={"dish_id": dish["dish_id"]}
+        )
+        assert retry.status_code == 200
+
+    def test_cancel_is_idempotent(self):
+        token, _ = make_user(city="Bengaluru")
+        dish = first_dish(token)
+        http.post(
+            "/api/cart/items", headers=auth(token), json={"dish_id": dish["dish_id"]}
+        )
+        preview = http.post("/api/orders/preview", headers=auth(token), json={}).json()
+        order = http.post(
+            "/api/orders",
+            headers=auth(token),
+            json={"confirmation_id": preview["confirmation_id"]},
+        ).json()
+
+        headers = {**auth(token), "Idempotency-Key": "cancel-once"}
+        first = http.post(f"/api/orders/{order['order_id']}/cancel", headers=headers)
+        second = http.post(f"/api/orders/{order['order_id']}/cancel", headers=headers)
+        assert first.status_code == second.status_code == 200
+        assert first.json()["status"] == second.json()["status"] == "CANCELLED"

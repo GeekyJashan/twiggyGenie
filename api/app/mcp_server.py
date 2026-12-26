@@ -31,6 +31,7 @@ from app.commerce import cart as cart_service
 from app.commerce import orders as order_service
 from app.commerce.eta import coords_for, eta_breakdown
 from app.commerce.search import SearchFilters, resolve_restaurant_reference, search
+from app import idempotency
 from app.db import SessionLocal
 from app.mcp_auth import MCPAuthError, current_user_id
 from app.models import Dish, PolicyEvent, Restaurant, User
@@ -116,10 +117,24 @@ def _as_tool_error(violation: PolicyViolation) -> ToolError:
 
 
 class _guarded:
-    """Open a session, resolve the user, convert policy failures to ToolError."""
+    """Open a session, resolve the user, convert policy failures to ToolError.
 
-    def __init__(self, tool_name: str) -> None:
+    When the caller supplies an idempotency key, the stored response for that
+    key short-circuits the body entirely - so a retried ``add_to_cart`` adds
+    one item, not two.
+    """
+
+    def __init__(
+        self,
+        tool_name: str,
+        *,
+        idempotency_key: str | None = None,
+        request: dict[str, Any] | None = None,
+    ) -> None:
         self.tool_name = tool_name
+        self.idempotency_key = (idempotency_key or "").strip() or None
+        self.request = request
+        self.replay: dict[str, Any] | None = None
         # Held as a plain string: a rollback expires ORM instances, and reading
         # an expired attribute afterwards would trigger IO outside the greenlet.
         self.user_id: str | None = None
@@ -133,7 +148,32 @@ class _guarded:
             await self._ctx.__aexit__(None, None, None)
             raise ToolError(str(exc)) from exc
         self.user_id = self.user.id
+
+        if self.idempotency_key:
+            try:
+                found = await idempotency.begin(
+                    self.session,
+                    user_id=self.user_id,
+                    key=self.idempotency_key,
+                    endpoint=self.tool_name,
+                    request=self.request,
+                )
+            except PolicyViolation as exc:
+                await self._ctx.__aexit__(None, None, None)
+                raise _as_tool_error(exc) from exc
+            if found is not None:
+                self.replay = found.payload
         return self
+
+    async def record(self, response) -> None:  # noqa: ANN001 - pydantic model
+        """Store this response against the key, in the same transaction."""
+        if self.idempotency_key:
+            await idempotency.complete(
+                self.session,
+                user_id=self.user_id or "",
+                key=self.idempotency_key,
+                response=response.model_dump(mode="json"),
+            )
 
     async def __aexit__(self, exc_type, exc, tb):
         try:
@@ -142,12 +182,29 @@ class _guarded:
             else:
                 await self.session.rollback()
         finally:
+            if exc_type is not None and self.idempotency_key:
+                # Free the key so the caller can retry rather than being told
+                # forever that the request is still in flight.
+                try:
+                    await idempotency.release(
+                        user_id=self.user_id or "", key=self.idempotency_key
+                    )
+                except Exception:  # noqa: BLE001 - never mask the real error
+                    pass
             await self._ctx.__aexit__(None, None, None)
 
         if isinstance(exc, PolicyViolation):
             await _record_block(self.user_id, self.tool_name, exc)
             raise _as_tool_error(exc) from exc
         return False
+
+
+#: Documentation shared by every mutating tool's idempotency argument.
+IDEMPOTENCY_HELP = (
+    "Optional. Pass a unique string to make this call safe to retry: a repeat "
+    "with the same key returns the original result instead of applying the "
+    "change twice. Reuse the key only when retrying the same request."
+)
 
 
 # --------------------------------------------------------------------------
@@ -346,10 +403,19 @@ async def get_menu(
 async def add_to_cart(
     dish_id: Annotated[str, Field(description="Catalogue id, e.g. D0001.")],
     quantity: Annotated[int, Field(default=1, ge=1, le=50)] = 1,
+    idempotency_key: Annotated[str | None, Field(default=None, description=IDEMPOTENCY_HELP)] = None,
 ) -> CartOut:
-    async with _guarded("add_to_cart") as ctx:
+    async with _guarded(
+        "add_to_cart",
+        idempotency_key=idempotency_key,
+        request={"dish_id": dish_id, "quantity": quantity},
+    ) as ctx:
+        if ctx.replay is not None:
+            return CartOut.model_validate(ctx.replay)
         view = await cart_service.add_item(ctx.session, ctx.user, dish_id, quantity)
-        return cart_out(view)
+        out = cart_out(view)
+        await ctx.record(out)
+        return out
 
 
 @server.tool(
@@ -365,10 +431,19 @@ async def update_cart_item(
     quantity: Annotated[
         int, Field(ge=0, le=50, description="Absolute new quantity. 0 removes the line.")
     ],
+    idempotency_key: Annotated[str | None, Field(default=None, description=IDEMPOTENCY_HELP)] = None,
 ) -> CartOut:
-    async with _guarded("update_cart_item") as ctx:
+    async with _guarded(
+        "update_cart_item",
+        idempotency_key=idempotency_key,
+        request={"dish_id": dish_id, "quantity": quantity},
+    ) as ctx:
+        if ctx.replay is not None:
+            return CartOut.model_validate(ctx.replay)
         view = await cart_service.set_quantity(ctx.session, ctx.user, dish_id, quantity)
-        return cart_out(view)
+        out = cart_out(view)
+        await ctx.record(out)
+        return out
 
 
 @server.tool(
@@ -420,12 +495,21 @@ async def preview_order(
             ),
         ),
     ] = False,
+    idempotency_key: Annotated[str | None, Field(default=None, description=IDEMPOTENCY_HELP)] = None,
 ) -> PreviewOut:
-    async with _guarded("preview_order") as ctx:
+    async with _guarded(
+        "preview_order",
+        idempotency_key=idempotency_key,
+        request={"budget_cap": budget_cap, "high_value_ack": high_value_ack},
+    ) as ctx:
+        if ctx.replay is not None:
+            return PreviewOut.model_validate(ctx.replay)
         result = await order_service.preview(
             ctx.session, ctx.user, budget_cap=budget_cap, high_value_ack=high_value_ack
         )
-        return preview_out(result)
+        out = preview_out(result)
+        await ctx.record(out)
+        return out
 
 
 @server.tool(
@@ -441,14 +525,23 @@ async def place_order(
     confirmation_id: Annotated[
         str, Field(description="The confirmation_id returned by preview_order.")
     ],
+    idempotency_key: Annotated[str | None, Field(default=None, description=IDEMPOTENCY_HELP)] = None,
 ) -> OrderOut:
-    async with _guarded("place_order") as ctx:
+    async with _guarded(
+        "place_order",
+        idempotency_key=idempotency_key,
+        request={"confirmation_id": confirmation_id},
+    ) as ctx:
+        if ctx.replay is not None:
+            return OrderOut.model_validate(ctx.replay)
         order = await order_service.place(ctx.session, ctx.user, confirmation_id)
         # place() leaves the restaurant attached, so this costs no extra read.
         payload = await order_service.track(
             ctx.session, ctx.user.id, order.id, order=order
         )
-        return order_out(payload)
+        out = order_out(payload)
+        await ctx.record(out)
+        return out
 
 
 @server.tool(
@@ -480,8 +573,17 @@ async def track_order(
 )
 async def cancel_order(
     order_id: Annotated[str, Field(description="An order id, e.g. ord_1a2b3c4d.")],
+    idempotency_key: Annotated[str | None, Field(default=None, description=IDEMPOTENCY_HELP)] = None,
 ) -> OrderOut:
-    async with _guarded("cancel_order") as ctx:
-        return order_out(
-            await order_service.cancel(ctx.session, ctx.user.id, order_id)
-        )
+    # Cancelling is naturally idempotent - an already-cancelled order is
+    # returned as-is - but a key still gives the caller a byte-identical reply.
+    async with _guarded(
+        "cancel_order",
+        idempotency_key=idempotency_key,
+        request={"order_id": order_id},
+    ) as ctx:
+        if ctx.replay is not None:
+            return OrderOut.model_validate(ctx.replay)
+        out = order_out(await order_service.cancel(ctx.session, ctx.user.id, order_id))
+        await ctx.record(out)
+        return out

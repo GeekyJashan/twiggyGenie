@@ -14,6 +14,21 @@ from app.security import bearer_from_header, resolve_token
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
+#: The conventional header. Supplying it makes a mutating request safe to
+#: retry: the same key replays the original response instead of applying the
+#: change again.
+IdempotencyKey = Annotated[
+    str | None,
+    Header(
+        alias="Idempotency-Key",
+        description=(
+            "Optional. A unique string making this request safe to retry. "
+            "The same key replays the original response; a different body "
+            "with the same key is rejected as a conflict."
+        ),
+    ),
+]
+
 
 async def current_user(
     session: SessionDep,
@@ -37,6 +52,9 @@ def http_error(violation: PolicyViolation) -> HTTPException:
     status_map = {
         "not_found": status.HTTP_404_NOT_FOUND,
         "email_taken": status.HTTP_409_CONFLICT,
+        "idempotency_conflict": status.HTTP_409_CONFLICT,
+        "idempotency_in_progress": status.HTTP_409_CONFLICT,
+        "invalid_idempotency_key": status.HTTP_422_UNPROCESSABLE_ENTITY,
         "invalid_profile": status.HTTP_422_UNPROCESSABLE_ENTITY,
         "invalid_quantity": status.HTTP_422_UNPROCESSABLE_ENTITY,
     }

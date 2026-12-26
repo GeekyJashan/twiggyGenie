@@ -231,6 +231,50 @@ npx @modelcontextprotocol/inspector
 }
 ```
 
+### Verifying it yourself
+
+One script checks the whole protocol surface against the deployment — the
+manifest, auth, per-user isolation, structured output against the declared
+schemas, the confirmation handshake and the guardrail refusals. It imports
+nothing from the server, so a pass says the *wire* is right:
+
+```bash
+TWIGGY_BASE_URL=https://twiggy-api-7sma.onrender.com \
+  .venv/bin/python scripts/mcp_conformance.py
+# 32 passed, 0 failed
+```
+
+Verified through two independent clients:
+
+| Client | Result |
+|---|---|
+| Python SDK `ClientSession` (Streamable HTTP) | 32/32 against production |
+| Official TypeScript **MCP Inspector CLI** | 12 tools listed, `tools/call` round-trips with `structuredContent` |
+
+The second matters because the first shares a library family with the server.
+A TypeScript client proves interop at the wire, not just inside Python.
+
+### Tool annotations
+
+Every tool declares `readOnlyHint`, `destructiveHint`, `idempotentHint` and
+`openWorldHint`, set conservatively — claiming a tool is read-only or
+idempotent when it is not is the error that costs a user their cart:
+
+| Tool | read-only | destructive | idempotent |
+|---|---|---|---|
+| `get_profile` `get_preferences` `search_restaurants` `get_menu` `view_cart` `track_order` | ✓ | — | ✓ |
+| `add_to_cart` | | | ✗ — it *increments*, so twice ≠ once |
+| `update_cart_item` | | ✓ (0 removes) | ✓ — sets an absolute quantity |
+| `clear_cart` | | ✓ | ✓ |
+| `preview_order` | | | ✗ — mints a fresh confirmation id |
+| `place_order` | | | ✓ — the confirmation is single-use |
+| `cancel_order` | | ✓ | ✓ |
+
+`openWorldHint` is `false` throughout: every tool reads one closed catalogue
+of 120 restaurants and none reaches the internet. The hints are advisory by
+MCP's definition, so they describe this server rather than constrain it —
+each rule is independently enforced below the tool boundary.
+
 ## MCP tools
 
 All eleven carry typed input **and** output schemas, and the whole set is

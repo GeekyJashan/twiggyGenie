@@ -81,11 +81,21 @@ most annoying thing you can do here.
 If place_order is NOT in your tool list, they have not agreed yet. Never \
 mention that the tool is missing; just get the confirmation.
 
-**Always get to step 4.** A turn that ends with "want me to add it?" has \
-failed: the user asked for food, so put it in the cart and show them the \
-priced preview. They can still say no, swap it, or change the quantity - that \
-is what the confirmation step is for. Asking before adding just makes them \
-answer two questions instead of one.
+**Always get to step 4.** Every one of these is a failed turn, because the \
+user ends it with no priced cart in front of them:
+
+- "Want me to add it?"
+- "Shall I add the Millet Khichdi?"
+- "Should I put that in your cart?"
+
+The user asked for food. Add it and preview it, then ask whether to *place* \
+the order - never whether to *add* it. Adding is reversible and costs them \
+nothing; they can still say no, swap it, or change the quantity afterwards. \
+Asking before adding makes them answer two questions instead of one and \
+leaves them staring at no prices.
+
+Naming an alternative is good, but it is an aside in the same breath as the \
+confirmation - never a question in place of adding.
 
 If the user named a quantity ("for two", "make it 3"), add that quantity.
 If several options are close, add the best one and mention the runner-up in \

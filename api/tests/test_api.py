@@ -569,3 +569,96 @@ class TestIdempotency:
         second = http.post(f"/api/orders/{order['order_id']}/cancel", headers=headers)
         assert first.status_code == second.status_code == 200
         assert first.json()["status"] == second.json()["status"] == "CANCELLED"
+
+
+# --------------------------------------------------------------------------
+# Preference memory (G2)
+# --------------------------------------------------------------------------
+
+
+class TestPreferences:
+    def test_a_new_user_has_no_preferences(self):
+        token, _ = make_user(city="Pune")
+        prefs = http.get("/api/orders/preferences/summary", headers=auth(token)).json()
+        assert prefs["order_count"] == 0
+        assert prefs["favourite_dishes"] == []
+        assert "No past orders" in prefs["summary"]
+
+    def _place(self, token, dish_id):
+        http.post("/api/cart/items", headers=auth(token), json={"dish_id": dish_id})
+        preview = http.post("/api/orders/preview", headers=auth(token), json={}).json()
+        return http.post(
+            "/api/orders",
+            headers=auth(token),
+            json={"confirmation_id": preview["confirmation_id"]},
+        ).json()
+
+    def test_a_repeated_dish_becomes_the_favourite(self):
+        token, _ = make_user(diet="veg", city="Pune")
+        dish = first_dish(token)
+        for _ in range(3):
+            self._place(token, dish["dish_id"])
+
+        prefs = http.get("/api/orders/preferences/summary", headers=auth(token)).json()
+        assert prefs["order_count"] == 3
+        top = prefs["favourite_dishes"][0]
+        assert top["dish_id"] == dish["dish_id"]
+        assert top["times_ordered"] == 3
+        assert prefs["typical_spend"] == dish["price"]
+        assert prefs["favourite_restaurants"][0]["times_ordered"] == 3
+        assert "usually orders" in prefs["summary"]
+
+    def test_cancelled_orders_do_not_count(self):
+        """A cancelled order is usually evidence the user did not want it."""
+        token, _ = make_user(city="Pune")
+        dish = first_dish(token)
+        order = self._place(token, dish["dish_id"])
+        http.post(f"/api/orders/{order['order_id']}/cancel", headers=auth(token))
+
+        prefs = http.get("/api/orders/preferences/summary", headers=auth(token)).json()
+        assert prefs["order_count"] == 0
+
+    def test_a_favourite_is_still_subject_to_the_guardrails(self):
+        """The safety property of preference memory: history is a suggestion,
+        never a bypass. A dish ordered before a diet change must be refused
+        afterwards."""
+        token, _ = make_user(diet="nonveg", city="Pune")
+        # Find a non-veg dish and order it twice, so it becomes the favourite.
+        data = http.get(
+            "/api/restaurants", headers=auth(token), params={"limit": 20}
+        ).json()
+        nonveg = next(
+            (
+                d
+                for r in data["restaurants"]
+                for d in r["dishes"]
+                if d["veg_type"] == "nonveg"
+            ),
+            None,
+        )
+        assert nonveg is not None, "no non-veg dish found to build a history with"
+        for _ in range(2):
+            self._place(token, nonveg["dish_id"])
+
+        prefs = http.get("/api/orders/preferences/summary", headers=auth(token)).json()
+        assert prefs["favourite_dishes"][0]["dish_id"] == nonveg["dish_id"]
+
+        # The user turns vegetarian. The favourite must stop being orderable.
+        http.patch("/api/auth/me", headers=auth(token), json={"diet": "veg"})
+        blocked = http.post(
+            "/api/cart/items", headers=auth(token), json={"dish_id": nonveg["dish_id"]}
+        )
+        assert blocked.status_code == 400
+        assert blocked.json()["detail"]["error"] == "diet_blocked"
+
+    def test_preferences_are_per_user(self):
+        alice, _ = make_user(city="Pune")
+        bob, _ = make_user(city="Pune")
+        self._place(alice, first_dish(alice)["dish_id"])
+
+        assert (
+            http.get("/api/orders/preferences/summary", headers=auth(bob)).json()[
+                "order_count"
+            ]
+            == 0
+        )

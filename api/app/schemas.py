@@ -105,6 +105,44 @@ class MenuOut(BaseModel):
 
 
 # --------------------------------------------------------------------------
+# Preference memory (G2)
+# --------------------------------------------------------------------------
+
+
+class FavouriteDishOut(BaseModel):
+    dish_id: str
+    name: str
+    times_ordered: int
+    total_quantity: int
+    last_price: int
+    restaurant_id: str
+    restaurant_name: str
+
+
+class FavouriteRestaurantOut(BaseModel):
+    restaurant_id: str
+    name: str
+    cuisine: str
+    times_ordered: int
+    is_open: bool = Field(
+        description="False means they cannot order from it right now."
+    )
+
+
+class PreferencesOut(BaseModel):
+    order_count: int
+    favourite_dishes: list[FavouriteDishOut] = Field(default_factory=list)
+    favourite_restaurants: list[FavouriteRestaurantOut] = Field(default_factory=list)
+    typical_spend: int | None = Field(
+        default=None, description="Mean order total across recent orders, in rupees."
+    )
+    last_order_id: str | None = None
+    summary: str = Field(
+        description="One line suitable for opening a conversation."
+    )
+
+
+# --------------------------------------------------------------------------
 # Cart and orders
 # --------------------------------------------------------------------------
 

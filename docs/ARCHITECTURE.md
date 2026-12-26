@@ -235,6 +235,27 @@ the router wrappers. The rule now applied everywhere: **capture the scalar you
 need before anything can roll back, and do post-rollback work in a fresh
 session.**
 
+## Preference memory (G2)
+
+`commerce/preferences.py` derives favourites from the orders tables rather
+than storing a profile. Three aggregate queries, so the cost does not grow
+with history length, and nothing can drift out of sync with what the user
+actually ordered.
+
+Two deliberate rules:
+
+* **Cancelled orders do not count** — a cancellation is usually evidence the
+  user did *not* want it.
+* **A favourite is a suggestion, never a shortcut.** Reordering still goes
+  through `add_to_cart`, so every guardrail runs. A dish ordered before a diet
+  change is refused after it, which is the property worth testing and is
+  covered in `test_api.py`.
+
+The gate treats *"my usual"* as **act**, not ask: it is vague on its face but
+fully actionable, because the history supplies the missing noun. Asking a
+returning user what they want when they have ordered the same thing five times
+is worse service, not safer service.
+
 ## Agent limits
 
 `genie_max_steps = 20` caps the tool-calling rounds in a single turn. Hitting

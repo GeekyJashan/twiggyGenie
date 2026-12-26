@@ -59,6 +59,23 @@ GREETINGS = {
     "good evening", "good afternoon",
 }
 
+#: Phrases that mean "you decide" - vague, but still actionable, because past
+#: orders supply the missing noun. Asking a returning user what they want when
+#: they have ordered the same thing five times is worse service, not safer.
+_DEFER_TO_HISTORY = (
+    re.compile(r"\b(the\s+)?usual\b", re.I),
+    re.compile(r"\bsame (as )?(last time|again|thing)\b", re.I),
+    re.compile(r"\border (me )?(the )?same\b", re.I),
+    re.compile(r"\bwhat I (always|usually) (get|order|have)\b", re.I),
+    re.compile(r"\bsurprise me\b", re.I),
+    re.compile(r"\broz wala\b|\bhamesha wala\b", re.I),
+)
+
+
+def defers_to_history(text: str) -> bool:
+    """Whether the request leans on what the user ordered before."""
+    return any(p.search(text or "") for p in _DEFER_TO_HISTORY)
+
 #: Edits that only make sense against something already on the table.
 _DELTA_PATTERNS = (
     re.compile(r"\bmake it (two|three|four|five|\d+)\b", re.I),
@@ -148,6 +165,11 @@ def needs_clarification(
     text = (message or "").strip()
     if not text:
         return Gate(True, "empty_message")
+
+    # "my usual" is vague on its face but fully actionable: the history
+    # names the dish. Treated as act so the agent can offer it.
+    if defers_to_history(text):
+        return Gate(False, "defers_to_history")
 
     # An edit with no referent.
     if _is_delta_command(text) and cart_is_empty and not has_prior_context:

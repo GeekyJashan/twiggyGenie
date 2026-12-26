@@ -102,7 +102,7 @@ The second is both better UX and what the brief asks for. **33/40 → 40/40.**
 ## Test suite
 
 ```
-104 passed
+109 passed
 ```
 
 - **72 unit tests** over the policy engine and the retry logic — no database, no network, no model,
@@ -110,7 +110,7 @@ The second is both better UX and what the brief asks for. **33/40 → 40/40.**
   *not* be flagged as shellfish), fingerprint invalidation, and every
   confirmation failure mode; plus which failures are worth retrying and
   which must fail immediately.
-- **32 integration tests** against a live server — the eval-token contract,
+- **37 integration tests** against a live server — the eval-token contract,
   guardrails over HTTP, the order lifecycle, cross-user isolation, and the MCP
   endpoint. Skipped automatically when no server is running, and they can be
   pointed at the deployment with `TWIGGY_BASE_URL`. Includes the
@@ -198,11 +198,13 @@ npx @modelcontextprotocol/inspector
 
 ## MCP tools
 
-All ten carry typed input **and** output schemas.
+All eleven carry typed input **and** output schemas, and the whole set is
+verified end to end in **MCP Inspector** against the live deployment.
 
 | Tool | Does |
 |---|---|
 | `get_profile` | the diet, allergens and address every other tool is held to |
+| `get_preferences` | favourite dishes and restaurants, derived from past orders |
 | `search_restaurants` | filtered search; profile constraints always applied |
 | `get_menu` | one restaurant, filtered to what this user may order |
 | `add_to_cart` | refuses on allergen, diet or closed restaurant |
@@ -278,6 +280,11 @@ sentences are also stripped before the text reaches a model. Full analysis in
   spicy"*
 - **One clarifying question** when the request is genuinely ambiguous, decided
   in code before the model runs, with no tools available on that turn
+- **Preference memory** (G2) — *"order my usual"* → *"Your usual from Masala
+  Kitchen 17: 1 × Paneer Butter Masala, Rs 286. Shall I place it?"* Derived
+  from past orders, never stored, so it cannot drift from what was actually
+  ordered. A favourite is a suggestion, not a bypass: it still goes through
+  `add_to_cart`, so a dish ordered before a diet change is refused after it.
 - **Live cart panel** and **SSE order tracking** (G3)
 - **Hinglish** — *"bhaiya ek paneer biryani bhej do"* works, and Genie replies
   in the language you used

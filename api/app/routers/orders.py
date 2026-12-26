@@ -10,11 +10,18 @@ from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
 from app.commerce import orders as order_service
+from app.commerce import preferences as preference_service
 from app.db import SessionLocal
 from app import idempotency
 from app.deps import IdempotencyKey, SessionDep, UserDep, http_error
 from app.policy import PolicyViolation
-from app.schemas import OrderOut, PlaceOrderIn, PreviewIn, PreviewOut
+from app.schemas import (
+    OrderOut,
+    PlaceOrderIn,
+    PreferencesOut,
+    PreviewIn,
+    PreviewOut,
+)
 from app.serializers import order_out, preview_out
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
@@ -100,6 +107,13 @@ async def history(user: UserDep, session: SessionDep, limit: int = 10) -> list[O
     payloads = await order_service.history(session, user.id, limit=limit)
     await session.commit()
     return [order_out(p) for p in payloads]
+
+
+@router.get("/preferences/summary", response_model=PreferencesOut)
+async def preferences(user: UserDep, session: SessionDep) -> PreferencesOut:
+    """What this user usually orders (G2). Derived, never stored."""
+    prefs = await preference_service.load(session, user.id)
+    return PreferencesOut.model_validate(prefs.to_dict())
 
 
 @router.get("/{order_id}", response_model=OrderOut)

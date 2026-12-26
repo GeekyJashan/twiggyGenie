@@ -29,6 +29,7 @@ from sqlalchemy import select
 
 from app.commerce import cart as cart_service
 from app.commerce import orders as order_service
+from app.commerce import preferences as preference_service
 from app.commerce.eta import coords_for, eta_breakdown
 from app.commerce.search import SearchFilters, resolve_restaurant_reference, search
 from app import idempotency
@@ -42,6 +43,7 @@ from app.schemas import (
     DishOut,
     MenuOut,
     OrderOut,
+    PreferencesOut,
     PreviewOut,
     ProfileOut,
     RestaurantOut,
@@ -223,6 +225,26 @@ IDEMPOTENCY_HELP = (
 async def get_profile() -> ProfileOut:
     async with _guarded("get_profile") as ctx:
         return profile_out(ctx.user)
+
+
+@server.tool(
+    name="get_preferences",
+    title="What this user usually orders",
+    description=(
+        "Favourite dishes and restaurants derived from this user's past "
+        "orders, with their typical spend.\n\n"
+        "Use it to offer their usual - \"Your usual Paneer Butter Masala from "
+        "Spice Express?\" - instead of starting from scratch. Returns "
+        "order_count 0 for a new user, in which case just ask normally.\n\n"
+        "A favourite is a suggestion, not a shortcut: still add_to_cart and "
+        "preview_order as usual, so the guardrails run. A dish they used to "
+        "order may now break their diet or allergens, and it will be refused."
+    ),
+)
+async def get_preferences() -> PreferencesOut:
+    async with _guarded("get_preferences") as ctx:
+        prefs = await preference_service.load(ctx.session, ctx.user.id)
+        return PreferencesOut.model_validate(prefs.to_dict())
 
 
 # --------------------------------------------------------------------------

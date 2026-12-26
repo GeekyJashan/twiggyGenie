@@ -130,6 +130,24 @@ export async function getCart(token: string) {
 }
 
 /**
+ * Revoke this bearer token server-side.
+ *
+ * Dropping it from localStorage only hides it from this browser; the token
+ * stayed valid for its full 30-day life. Best-effort by design: if the call
+ * fails the user is still signed out locally, which is what they asked for.
+ */
+export async function signOut(token: string): Promise<void> {
+  try {
+    await fetch(`${API_BASE}/api/auth/logout`, {
+      method: "POST",
+      headers: authHeaders(token),
+    });
+  } catch {
+    /* offline, or already revoked - the local sign-out still stands */
+  }
+}
+
+/**
  * Empty the cart. Used when starting a fresh chat on the same account.
  *
  * `confirm_discard` is required by the server for a cart with items in it.

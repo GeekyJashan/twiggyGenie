@@ -3,6 +3,7 @@ import {
   cancelOrder,
   chat,
   clearCart,
+  signOut,
   getCart,
   getOrders,
   trackOrder,
@@ -173,9 +174,22 @@ export default function App() {
     setOrder(null);
   }
 
+  /** Sign out: revoke the token on the server, then drop it locally. */
   function reset() {
+    if (token) void signOut(token);
     if (activeId) apply(forgetSession(activeId));
     else apply(null);
+  }
+
+  /**
+   * Drop one stored session. Revoked server-side too, because "Forget" on a
+   * list of saved logins should mean the credential stops working, not that
+   * this browser stops showing it.
+   */
+  function forget(id: string) {
+    const victim = sessions.find((s) => s.id === id);
+    if (victim) void signOut(victim.token);
+    apply(forgetSession(id));
   }
 
   async function send(message: string) {
@@ -329,7 +343,7 @@ export default function App() {
           setRailOpen(false);
         }}
         onAddAccount={() => setStartingNew(true)}
-        onForget={(id) => apply(forgetSession(id))}
+        onForget={forget}
         onSignOut={reset}
       />
 

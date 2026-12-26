@@ -28,6 +28,7 @@ from app.policy.confirmation import (
     verify_confirmation,
 )
 from app.policy.diet import check_diet, diet_allows
+from app.policy.discard import check_discard_ack
 from app.policy.engine import (
     assert_dish_allowed,
     is_orderable,
@@ -57,6 +58,7 @@ __all__ = [
     "check_allergens",
     "check_budget",
     "check_diet",
+    "check_discard_ack",
     "check_dish",
     "check_high_value_ack",
     "check_restaurant_open",

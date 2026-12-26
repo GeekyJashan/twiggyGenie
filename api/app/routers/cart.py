@@ -7,7 +7,7 @@ from fastapi import APIRouter
 from app.commerce import cart as cart_service
 from app import idempotency
 from app.deps import IdempotencyKey, SessionDep, UserDep, http_error
-from app.policy import PolicyViolation
+from app.policy import PolicyViolation, check_discard_ack
 from app.schemas import AddToCartIn, CartOut, UpdateCartIn
 from app.serializers import cart_out
 
@@ -78,7 +78,22 @@ async def _idempotent(session, user, key, endpoint, request, run) -> CartOut:
 
 
 @router.delete("", response_model=CartOut)
-async def clear(user: UserDep, session: SessionDep) -> CartOut:
+async def clear(
+    user: UserDep,
+    session: SessionDep,
+    confirm_discard: bool = False,
+) -> CartOut:
+    """Empty the cart.
+
+    Same consent rule as the MCP tool, because the rule belongs to the cart
+    and not to whichever surface is asking. The web app passes
+    ``confirm_discard=true`` since a person pressing "New chat" *is* the
+    agreement; an agent has to go and get one.
+    """
+    current = await cart_service.view(session, user)
+    violation = check_discard_ack(current.item_count, confirm_discard)
+    if violation is not None:
+        raise http_error(violation)
     view = await cart_service.clear(session, user)
     await session.commit()
     return cart_out(view)

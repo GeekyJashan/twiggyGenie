@@ -36,7 +36,13 @@ from app import idempotency
 from app.db import SessionLocal
 from app.mcp_auth import MCPAuthError, current_user_id
 from app.models import Dish, PolicyEvent, Restaurant, User
-from app.policy import DishFacts, PolicyViolation, UserProfile, partition_dishes
+from app.policy import (
+    DishFacts,
+    PolicyViolation,
+    UserProfile,
+    check_discard_ack,
+    partition_dishes,
+)
 from app.policy.hours import describe_hours, is_within_hours
 from app.policy.sanitize import sanitise
 from app.schemas import (
@@ -484,19 +490,37 @@ async def update_cart_item(
     name="clear_cart",
     title="Empty the cart",
     description=(
-        "Remove everything from the cart. Use this for 'clear my cart', "
-        "'start over', or before adding a dish from a different restaurant "
-        "than the one already in the cart."
+        "Remove everything from the cart. Use this only when the user has "
+        "asked to clear it or start over.\n\n"
+        "If the cart is not empty, this fails unless confirm_discard is true. "
+        "Set that flag only after the user has actually agreed to lose what "
+        "is in the cart - never to work around an error from another tool."
     ),
 )
 async def clear_cart(
+    confirm_discard: Annotated[
+        bool,
+        Field(
+            default=False,
+            description=(
+                "True only when the user has explicitly agreed to empty a "
+                "non-empty cart. Required for any cart with items in it."
+            ),
+        ),
+    ] = False,
     idempotency_key: Annotated[str | None, Field(default=None, description=IDEMPOTENCY_HELP)] = None,
 ) -> CartOut:
     async with _guarded(
-        "clear_cart", idempotency_key=idempotency_key, request={}
+        "clear_cart",
+        idempotency_key=idempotency_key,
+        request={"confirm_discard": confirm_discard},
     ) as ctx:
         if ctx.replay is not None:
             return CartOut.model_validate(ctx.replay)
+        view = await cart_service.view(ctx.session, ctx.user)
+        violation = check_discard_ack(view.item_count, confirm_discard)
+        if violation is not None:
+            raise violation
         out = cart_out(await cart_service.clear(ctx.session, ctx.user))
         await ctx.record(out)
         return out

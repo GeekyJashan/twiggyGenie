@@ -253,7 +253,12 @@ async def add_item(
                 "cart_restaurant_id": cart.restaurant_id,
                 "requested_restaurant_id": dish.restaurant_id,
             },
-            suggestion="Clear the cart first, or pick a dish from the same restaurant.",
+            # Deliberately not "clear the cart first": the model used to
+            # read that as permission and do it, unasked, in the same turn.
+            suggestion=(
+                "Pick a dish from the same restaurant, or ask the user "
+                "whether to start a new cart from the other one."
+            ),
         )
 
     cart.restaurant_id = dish.restaurant_id

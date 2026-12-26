@@ -129,10 +129,17 @@ export async function getCart(token: string) {
   );
 }
 
-/** Empty the cart. Used when starting a fresh chat on the same account. */
+/**
+ * Empty the cart. Used when starting a fresh chat on the same account.
+ *
+ * `confirm_discard` is required by the server for a cart with items in it.
+ * Passing it here is honest rather than a formality: the person pressed
+ * "New chat", so the consent the rule asks for genuinely exists. Genie has
+ * no such shortcut - it has to ask and be told yes.
+ */
 export async function clearCart(token: string): Promise<Cart> {
   return json(
-    await fetch(`${API_BASE}/api/cart`, {
+    await fetch(`${API_BASE}/api/cart?confirm_discard=true`, {
       method: "DELETE",
       headers: authHeaders(token),
     }),

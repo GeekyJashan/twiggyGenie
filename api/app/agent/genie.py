@@ -264,8 +264,16 @@ class Genie:
         result: TurnResult,
     ) -> AsyncIterator[dict[str, Any]]:
         messages: list[dict[str, Any]] = [*history, {"role": "user", "content": message}]
+        emitted_text = False
 
         for _ in range(MAX_STEPS):
+            # The model often narrates before a tool call ("let me check...")
+            # and again after the results. Those are separate text blocks from
+            # separate iterations, so without a break they run together into
+            # "...in one go.Got you a spicy one".
+            if emitted_text:
+                yield {"type": "text", "text": "\n\n"}
+                emitted_text = False
             async with self._client.messages.stream(
                 model=self.model,
                 max_tokens=4096,
@@ -276,6 +284,7 @@ class Genie:
                 output_config={"effort": "medium"},
             ) as stream:
                 async for text in stream.text_stream:
+                    emitted_text = True
                     yield {"type": "text", "text": text}
                 response = await stream.get_final_message()
 
@@ -285,8 +294,10 @@ class Genie:
 
             tool_uses = [b for b in response.content if b.type == "tool_use"]
             if not tool_uses:
-                result.reply = "".join(
-                    b.text for b in response.content if b.type == "text"
+                result.reply = "\n\n".join(
+                    b.text.strip()
+                    for b in response.content
+                    if b.type == "text" and b.text.strip()
                 )
                 result.messages = messages
                 return

@@ -185,6 +185,14 @@ export default function App() {
             });
             return { ...t, calls };
           });
+        } else if (e.type === "done") {
+          // Streaming shows every iteration's text, including the model
+          // narrating what it is about to do. `reply` is the final
+          // iteration only, so settling on it leaves the answer without the
+          // running commentary - and does it regardless of how chatty the
+          // model is, which prompting alone did not achieve.
+          const final = (e as { reply?: string }).reply;
+          if (final) patch((t) => ({ ...t, text: final }));
         } else if (e.type === "error") {
           patch((t) => ({ ...t, text: t.text || `⚠ ${e.message}` }));
         }

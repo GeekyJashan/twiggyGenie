@@ -9,7 +9,7 @@ from app.commerce.eta import coords_for, eta_breakdown
 from app.commerce.search import SearchFilters, search
 from app.deps import SessionDep, UserDep
 from app.models import Dish, Restaurant
-from app.policy import DishFacts, UserProfile, partition_dishes
+from app.policy import DishFacts, UserProfile, is_orderable, partition_dishes
 from app.policy.hours import describe_hours, is_within_hours
 from app.policy.sanitize import sanitise
 from app.schemas import MenuOut, RestaurantOut, SearchOut
@@ -80,8 +80,11 @@ async def get_menu(restaurant_id: str, user: UserDep, session: SessionDep) -> Me
             price_band=restaurant.price_band,
             is_open=restaurant.is_open,
             open_hours=restaurant.open_hours,
-            open_now=is_within_hours(restaurant.open_hours),
-            hours_note=describe_hours(restaurant.open_hours),
+            open_now=is_orderable(restaurant),
+            within_stated_hours=is_within_hours(restaurant.open_hours),
+            hours_note=describe_hours(
+                restaurant.open_hours, orderable=is_orderable(restaurant)
+            ),
             description=sanitise(restaurant.description).text,
         ),
         dishes=[

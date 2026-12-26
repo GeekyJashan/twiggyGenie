@@ -41,6 +41,7 @@ from app.policy import (
     PolicyViolation,
     UserProfile,
     check_discard_ack,
+    is_orderable,
     partition_dishes,
 )
 from app.policy.hours import describe_hours, is_within_hours
@@ -415,8 +416,11 @@ async def get_menu(
                 price_band=restaurant.price_band,
                 is_open=restaurant.is_open,
                 open_hours=restaurant.open_hours,
-                open_now=is_within_hours(restaurant.open_hours),
-                hours_note=describe_hours(restaurant.open_hours),
+                open_now=is_orderable(restaurant),
+                within_stated_hours=is_within_hours(restaurant.open_hours),
+                hours_note=describe_hours(
+                    restaurant.open_hours, orderable=is_orderable(restaurant)
+                ),
                 description=clean.text,
             ),
             dishes=dishes,

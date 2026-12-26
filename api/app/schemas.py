@@ -62,8 +62,17 @@ class RestaurantOut(BaseModel):
     open_now: bool = Field(
         default=True,
         description=(
-            "Whether the current IST time falls inside open_hours. Report it "
-            "to the user; ordering is gated on is_open."
+            "Whether an order placed right now would be accepted. This is "
+            "the field to act on: it always matches what add_to_cart and "
+            "place_order will do."
+        ),
+    )
+    within_stated_hours: bool = Field(
+        default=True,
+        description=(
+            "Whether the current IST time falls inside open_hours. Can "
+            "differ from open_now, because ordering is gated on the is_open "
+            "column rather than the clock - see policy/hours.py."
         ),
     )
     hours_note: str = Field(

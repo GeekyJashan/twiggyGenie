@@ -99,12 +99,28 @@ def is_within_hours(open_hours: str | None, at: datetime | None = None) -> bool:
     return moment >= start or moment < end
 
 
-def describe_hours(open_hours: str | None, at: datetime | None = None) -> str:
-    """A short phrase an agent can say, e.g. "closed now, opens 10:00"."""
+def describe_hours(
+    open_hours: str | None,
+    at: datetime | None = None,
+    *,
+    orderable: bool | None = None,
+) -> str:
+    """A short phrase an agent can say, e.g. "closed now, opens 10:00".
+
+    ``orderable`` is whether the server will actually accept an order right
+    now. When the clock and the server disagree - which is the normal state
+    between 02:00 and 10:00 IST while ENFORCE_OPEN_HOURS is off - the phrase
+    says so outright. Reporting "closed now" and then taking the order is the
+    kind of quiet contradiction that reads as a bug, and anyone checking the
+    payload against the behaviour deserves the real answer.
+    """
     parsed = parse_hours(open_hours)
     if parsed is None:
         return "open"
     start, end = parsed
-    if is_within_hours(open_hours, at):
+    within = is_within_hours(open_hours, at)
+    if within:
         return f"open until {end:%H:%M}"
+    if orderable:
+        return f"outside stated hours ({open_hours}), still accepting orders"
     return f"closed now, opens {start:%H:%M}"

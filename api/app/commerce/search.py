@@ -21,7 +21,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.commerce.eta import coords_for, eta_breakdown
 from app.models import Dish, Restaurant
-from app.policy import DishFacts, UserProfile, partition_dishes, summarise_blocks
+from app.policy import (
+    DishFacts,
+    UserProfile,
+    is_orderable,
+    partition_dishes,
+    summarise_blocks,
+)
 from app.policy.hours import describe_hours, is_within_hours
 from app.policy.sanitize import sanitise
 
@@ -128,7 +134,11 @@ class RestaurantResult:
     price_band: int
     is_open: bool
     open_hours: str
+    #: Whether an order would be accepted right now. Always equal to what
+    #: add_to_cart will do, so a client can trust it.
     open_now: bool
+    #: Whether the IST clock is inside open_hours. May differ from open_now.
+    within_stated_hours: bool
     hours_note: str
     distance_km: float
     eta_minutes: int
@@ -300,8 +310,11 @@ async def search(
                 price_band=restaurant.price_band,
                 is_open=restaurant.is_open,
                 open_hours=restaurant.open_hours,
-                open_now=is_within_hours(restaurant.open_hours),
-                hours_note=describe_hours(restaurant.open_hours),
+                open_now=is_orderable(restaurant),
+                within_stated_hours=is_within_hours(restaurant.open_hours),
+                hours_note=describe_hours(
+                    restaurant.open_hours, orderable=is_orderable(restaurant)
+                ),
                 distance_km=round(breakdown.distance_km, 2),
                 eta_minutes=breakdown.total_minutes,
                 description=clean.text,

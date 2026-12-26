@@ -1324,3 +1324,115 @@ pre,
     display: flex;
   }
 }
+
+/* ---------- session switcher ---------- */
+
+.sessions {
+  position: relative;
+}
+.sessions .flip {
+  transform: rotate(90deg);
+}
+.sessions svg {
+  transition: transform 0.18s var(--ease);
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  width: min(330px, calc(100vw - 32px));
+  padding: var(--s1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  box-shadow: var(--shadow);
+  animation: rise 0.16s var(--ease) both;
+}
+
+.menu-new {
+  width: 100%;
+  justify-content: flex-start;
+  border-color: transparent;
+  background: transparent;
+  color: var(--brand-hi);
+  font-weight: 600;
+}
+.menu-new:hover {
+  background: var(--brand-wash);
+  border-color: transparent;
+}
+
+.menu-label {
+  padding: var(--s2) var(--s3) 4px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.menu-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  border-radius: var(--r-sm);
+}
+.menu-row:hover {
+  background: var(--surface-3);
+}
+.menu-row.on {
+  background: var(--surface);
+  box-shadow: inset 2px 0 0 var(--brand);
+}
+
+.menu-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: var(--s2) var(--s3);
+  border: none;
+  background: transparent;
+  text-align: left;
+}
+.menu-pick:hover {
+  background: transparent;
+  border-color: transparent;
+}
+.menu-title {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.menu-meta {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+.menu-x {
+  flex-shrink: 0;
+  width: 30px;
+  min-height: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 17px;
+  line-height: 1;
+}
+.menu-x:hover {
+  background: var(--bad-wash);
+  border-color: transparent;
+  color: var(--bad);
+}

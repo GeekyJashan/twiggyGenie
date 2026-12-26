@@ -58,8 +58,11 @@ const COPY: Record<Mode, { heading: string; lede: string; cta: string }> = {
  */
 export function Auth({
   onReady,
+  onCancel,
 }: {
   onReady: (token: string, profile: Profile) => void;
+  /** Present only when there is already a session to go back to. */
+  onCancel?: () => void;
 }) {
   const [mode, setMode] = useState<Mode>("signup");
   const [busy, setBusy] = useState(false);
@@ -328,6 +331,11 @@ export function Auth({
               <button className="primary" type="submit" disabled={busy}>
                 {busy ? "…" : copy.cta}
               </button>
+              {onCancel && (
+                <button type="button" className="ghost" onClick={onCancel}>
+                  Back to current session
+                </button>
+              )}
             </div>
           </div>
         </form>

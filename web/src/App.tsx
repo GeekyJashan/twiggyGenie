@@ -21,6 +21,16 @@ import { Markdown } from "./components/Markdown";
 import { Bill, billFromCalls } from "./components/Bill";
 import { Thinking } from "./components/Thinking";
 import { Alternatives, alternativesFromCalls } from "./components/Alternatives";
+import { SessionMenu } from "./components/SessionMenu";
+import {
+  activeSession,
+  forgetSession,
+  loadSessions,
+  saveSession,
+  startSession,
+  switchTo,
+  type Session,
+} from "./sessions";
 
 interface Turn {
   role: "user" | "genie";
@@ -39,7 +49,6 @@ const SUGGESTIONS = [
   "Bhaiya ek paneer biryani bhej do",
 ];
 
-const STORAGE_KEY = "twiggy.session";
 
 function autoGrow(el: HTMLTextAreaElement) {
   el.style.height = "auto";
@@ -47,8 +56,13 @@ function autoGrow(el: HTMLTextAreaElement) {
 }
 
 export default function App() {
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  // Set when the user explicitly asks for a new session, so the auth screen
+  // shows even though a usable session already exists.
+  const [startingNew, setStartingNew] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,20 +71,28 @@ export default function App() {
   const bottom = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
-  // Restore a session so a refresh does not lose the cart.
+  // Restore the last active session so a refresh does not lose the cart.
   useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (!saved) return;
-    try {
-      const { token: t, profile: p } = JSON.parse(saved);
-      if (t && p) {
-        setToken(t);
-        setProfile(p);
-      }
-    } catch {
-      localStorage.removeItem(STORAGE_KEY);
+    setSessions(loadSessions());
+    const current = activeSession();
+    if (current) {
+      setActiveId(current.id);
+      setToken(current.token);
+      setProfile(current.profile);
+      setTurns(current.turns.map((t) => ({ ...t, calls: [] })));
     }
   }, []);
+
+  // Persist the transcript as it grows, so switching away and back keeps it.
+  useEffect(() => {
+    if (!activeId || !turns.length) return;
+    saveSession(activeId, {
+      turns: turns
+        .filter((t) => t.text.trim() && !t.streaming)
+        .map((t) => ({ role: t.role, text: t.text })),
+    });
+    setSessions(loadSessions());
+  }, [activeId, turns]);
 
   const refresh = useCallback(async () => {
     if (!token) return;
@@ -102,21 +124,30 @@ export default function App() {
   }, [turns]);
 
   function start(nextToken: string, nextProfile: Profile) {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ token: nextToken, profile: nextProfile }),
-    );
+    const session = startSession(nextToken, nextProfile);
+    setSessions(loadSessions());
+    setActiveId(session.id);
     setToken(nextToken);
     setProfile(nextProfile);
-  }
-
-  function reset() {
-    localStorage.removeItem(STORAGE_KEY);
-    setToken(null);
-    setProfile(null);
     setTurns([]);
     setCart(null);
     setOrder(null);
+    setStartingNew(false);
+  }
+
+  function apply(session: Session | null) {
+    setActiveId(session?.id ?? null);
+    setToken(session?.token ?? null);
+    setProfile(session?.profile ?? null);
+    setTurns(session ? session.turns.map((t) => ({ ...t, calls: [] })) : []);
+    setCart(null);
+    setOrder(null);
+    setSessions(loadSessions());
+  }
+
+  function reset() {
+    if (activeId) apply(forgetSession(activeId));
+    else apply(null);
   }
 
   async function send(message: string) {
@@ -222,7 +253,18 @@ export default function App() {
     }
   }
 
-  if (!token || !profile) return <Auth onReady={start} />;
+  if (!token || !profile || startingNew)
+    return (
+      <Auth
+        onReady={start}
+        // Only offered when there is actually a session behind this screen.
+        onCancel={
+          startingNew && token && profile
+            ? () => setStartingNew(false)
+            : undefined
+        }
+      />
+    );
 
   return (
     <div className="app">
@@ -243,6 +285,13 @@ export default function App() {
           <span className="chip">{profile.city}</span>
         </div>
         <div className="spacer" />
+        <SessionMenu
+          sessions={sessions}
+          activeId={activeId}
+          onSwitch={(id) => apply(switchTo(id))}
+          onNew={() => setStartingNew(true)}
+          onForget={(id) => apply(forgetSession(id))}
+        />
         <button className="ghost" onClick={reset}>
           <Icon name="user" size={14} />
           Sign out
@@ -396,10 +445,12 @@ export default function App() {
             token={token}
             onUpdated={(next) => {
               setProfile(next);
-              localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify({ token, profile: next }),
-              );
+              // Keep the stored session in step, so the switcher shows the
+              // edited diet rather than the one it was created with.
+              if (activeId) {
+                saveSession(activeId, { profile: next });
+                setSessions(loadSessions());
+              }
             }}
           />
         </aside>

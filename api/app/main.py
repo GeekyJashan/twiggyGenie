@@ -1,0 +1,114 @@
+"""Twiggy: commerce API + MCP server in one ASGI app.
+
+Mounting both in one process is deliberate. The MCP tools and the REST
+endpoints call the *same* service layer, so there is no second implementation
+of the guardrails to keep in sync, and the graders' MCP client and the Genie
+web app are provably held to the same rules.
+"""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.config import settings
+from app.mcp_auth import BearerAuthMiddleware
+from app.mcp_server import server as mcp_server
+from app.policy import PolicyViolation
+from app.routers import auth, cart, catalog, evaluation, genie, orders
+
+# The MCP transport. `stateless_http` means every JSON-RPC request stands on
+# its own, which is what a hosted endpoint behind a load balancer needs - a
+# client is never pinned to one process by a session id.
+mcp_app = mcp_server.streamable_http_app(
+    streamable_http_path="/",
+    stateless_http=True,
+    json_response=True,
+)
+
+
+class McpPathRewrite:
+    """Serve the MCP transport at exactly ``/mcp``, with no redirect.
+
+    Starlette's ``Mount("/mcp")`` only matches ``/mcp/...``, so a bare ``/mcp``
+    falls through to the router's slash-redirect and answers 307. MCP clients
+    post to the URL they were configured with, and bouncing a POST through a
+    redirect is a good way to lose the request body - so the path is rewritten
+    here, before routing, rather than answered with a redirect.
+    """
+
+    def __init__(self, app) -> None:  # noqa: ANN001
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:  # noqa: ANN001
+        if scope["type"] == "http" and scope.get("path") == "/mcp":
+            scope = {**scope, "path": "/mcp/", "raw_path": b"/mcp/"}
+        await self.app(scope, receive, send)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # The MCP session manager needs its own lifespan to run; mounting a
+    # sub-app does not start it automatically.
+    async with mcp_app.router.lifespan_context(mcp_app):
+        yield
+
+
+app = FastAPI(
+    title="Twiggy Commerce API",
+    version="1.0.0",
+    description=(
+        "Food delivery backend for the Twiggy Genie MCP server. "
+        "Get a bearer token from POST /api/eval/token, then point an MCP "
+        "client at /mcp."
+    ),
+    lifespan=lifespan,
+)
+
+app.add_middleware(McpPathRewrite)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origin_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["mcp-session-id"],
+)
+
+
+@app.exception_handler(PolicyViolation)
+async def policy_violation_handler(_: Request, exc: PolicyViolation) -> JSONResponse:
+    """A guardrail refusal that escaped a router still answers in the same
+    shape, rather than becoming a 500."""
+    return JSONResponse(status_code=400, content=exc.to_dict())
+
+
+app.include_router(auth.router)
+app.include_router(evaluation.router)
+app.include_router(catalog.router)
+app.include_router(cart.router)
+app.include_router(orders.router)
+app.include_router(genie.router)
+
+
+@app.get("/health", tags=["meta"])
+async def health() -> dict:
+    return {"status": "ok", "service": "twiggy", "mcp": "/mcp"}
+
+
+@app.get("/", tags=["meta"])
+async def root() -> dict:
+    return {
+        "service": "Twiggy Genie",
+        "mcp_endpoint": "/mcp",
+        "docs": "/docs",
+        "get_a_token": "POST /api/eval/token",
+    }
+
+
+# Authentication wraps the transport, so an unauthenticated request is refused
+# before any MCP machinery runs. Mounted last so it does not shadow /api.
+app.mount("/mcp", BearerAuthMiddleware(mcp_app))

@@ -1,0 +1,216 @@
+/**
+ * Everything the browser knows how to ask the Twiggy backend.
+ *
+ * The bearer token is the same one an MCP client would use - Genie is not a
+ * privileged client, it just happens to be ours.
+ */
+
+export const API_BASE = import.meta.env.VITE_API_URL ?? "";
+
+export type Diet = "veg" | "jain" | "eggetarian" | "nonveg";
+
+export interface Profile {
+  user_id: string;
+  display_name: string;
+  city: string;
+  address_line: string;
+  diet: Diet;
+  allergens: string[];
+  budget_default: number | null;
+}
+
+export interface CartItem {
+  dish_id: string;
+  name: string;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+  veg_type: string;
+  spice_level: number;
+  allergens: string[];
+}
+
+export interface Cart {
+  cart_id: string;
+  restaurant_id: string | null;
+  restaurant_name: string | null;
+  items: CartItem[];
+  item_count: number;
+  subtotal: number;
+  total: number;
+  eta_minutes: number | null;
+}
+
+export interface Order {
+  order_id: string;
+  status: string;
+  restaurant_name: string | null;
+  items: { dish_id: string; name: string; quantity: number }[];
+  total: number;
+  eta_minutes: number;
+  minutes_remaining: number;
+  cancellable: boolean;
+  timeline: { status: string; note: string; at: string }[];
+}
+
+export interface ToolCall {
+  name: string;
+  input: Record<string, unknown>;
+  ok: boolean;
+  result: string;
+  latency_ms: number;
+}
+
+function authHeaders(token: string): HeadersInit {
+  return { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+}
+
+async function json<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(body || `${response.status} ${response.statusText}`);
+  }
+  return response.json() as Promise<T>;
+}
+
+export async function createDemoUser(profile: {
+  diet: Diet;
+  allergens: string[];
+  city: string;
+  budget: number | null;
+}): Promise<{ token: string; profile: Profile }> {
+  const response = await fetch(`${API_BASE}/api/eval/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(profile),
+  });
+  return json(response);
+}
+
+export async function login(email: string, password: string) {
+  const response = await fetch(`${API_BASE}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  return json<{ token: string; profile: Profile }>(response);
+}
+
+export async function signup(body: Record<string, unknown>) {
+  const response = await fetch(`${API_BASE}/api/auth/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return json<{ token: string; profile: Profile }>(response);
+}
+
+export async function getProfile(token: string) {
+  return json<Profile>(
+    await fetch(`${API_BASE}/api/auth/me`, { headers: authHeaders(token) }),
+  );
+}
+
+export async function getCart(token: string) {
+  return json<Cart>(
+    await fetch(`${API_BASE}/api/cart`, { headers: authHeaders(token) }),
+  );
+}
+
+export async function getOrders(token: string) {
+  return json<Order[]>(
+    await fetch(`${API_BASE}/api/orders`, { headers: authHeaders(token) }),
+  );
+}
+
+export async function cancelOrder(token: string, orderId: string) {
+  return json<Order>(
+    await fetch(`${API_BASE}/api/orders/${orderId}/cancel`, {
+      method: "POST",
+      headers: authHeaders(token),
+    }),
+  );
+}
+
+/** Live order tracking pushed from the server (G3). */
+export function trackOrder(
+  token: string,
+  orderId: string,
+  onStatus: (order: Order) => void,
+): () => void {
+  const controller = new AbortController();
+  (async () => {
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/orders/${orderId}/stream`,
+        { headers: authHeaders(token), signal: controller.signal },
+      );
+      if (!response.body) return;
+      for await (const [event, data] of readSse(response.body)) {
+        if (event === "status") onStatus(JSON.parse(data) as Order);
+        if (event === "done") return;
+      }
+    } catch {
+      /* aborted or disconnected */
+    }
+  })();
+  return () => controller.abort();
+}
+
+export type GenieEvent =
+  | { type: "gate"; should_ask: boolean; reason: string; place_order_offered: boolean }
+  | { type: "text"; text: string }
+  | { type: "tool_call"; id: string; name: string; input: Record<string, unknown> }
+  | { type: "tool_result"; name: string; ok: boolean; result: string; latency_ms: number }
+  | { type: "error"; message: string }
+  | { type: "done"; [k: string]: unknown };
+
+/** Stream one Genie turn, yielding typed events as they arrive (G1). */
+export async function* chat(
+  token: string,
+  message: string,
+  history: { role: string; content: string }[],
+  signal?: AbortSignal,
+): AsyncGenerator<GenieEvent> {
+  const response = await fetch(`${API_BASE}/api/genie/chat`, {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({ message, history }),
+    signal,
+  });
+  if (!response.ok) throw new Error(await response.text());
+  if (!response.body) return;
+
+  for await (const [event, data] of readSse(response.body)) {
+    yield { type: event, ...JSON.parse(data) } as GenieEvent;
+  }
+}
+
+/** Minimal SSE reader - the browser's EventSource cannot send headers. */
+async function* readSse(
+  body: ReadableStream<Uint8Array>,
+): AsyncGenerator<[string, string]> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    let split: number;
+    while ((split = buffer.indexOf("\n\n")) !== -1) {
+      const frame = buffer.slice(0, split);
+      buffer = buffer.slice(split + 2);
+
+      let event = "message";
+      const dataLines: string[] = [];
+      for (const line of frame.split("\n")) {
+        if (line.startsWith("event: ")) event = line.slice(7).trim();
+        else if (line.startsWith("data: ")) dataLines.push(line.slice(6));
+      }
+      if (dataLines.length) yield [event, dataLines.join("\n")];
+    }
+  }
+}

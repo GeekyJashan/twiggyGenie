@@ -1,0 +1,15 @@
+fastapi>=0.168
+uvicorn[standard]>=0.40
+sqlalchemy[asyncio]>=2.1
+asyncpg>=0.30
+pydantic>=2.12
+pydantic-settings>=2.7
+python-dotenv>=1.0
+mcp>=2.4
+anthropic>=2.25
+httpx>=0.28
+argon2-cffi>=23.1
+sse-starlette>=2.1
+python-multipart>=0.0.9
+pytest>=8.3
+pytest-asyncio>=0.24

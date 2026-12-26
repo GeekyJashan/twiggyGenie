@@ -22,6 +22,7 @@ import { Bill, billFromCalls } from "./components/Bill";
 import { Thinking } from "./components/Thinking";
 import { Alternatives, alternativesFromCalls } from "./components/Alternatives";
 import { SessionMenu } from "./components/SessionMenu";
+import { SessionMeta, TurnMeta, type TurnMetrics } from "./components/TurnMeta";
 import {
   activeSession,
   forgetSession,
@@ -40,6 +41,8 @@ interface Turn {
   streaming?: boolean;
   /** When the request went out, so the wait can be narrated honestly. */
   startedAt?: number;
+  /** Cost, model and tool count, filled in when the turn completes. */
+  metrics?: TurnMetrics;
 }
 
 const SUGGESTIONS = [
@@ -221,6 +224,24 @@ export default function App() {
             return { ...t, calls };
           });
         } else if (e.type === "done") {
+          const d = e as Record<string, any>;
+          const usage = d.usage ?? {};
+          patch((t) => ({
+            ...t,
+            metrics: {
+              model: d.model ?? "",
+              servedModel: d.served_model,
+              toolCalls: (d.tool_calls ?? []).length,
+              latencyMs: d.latency_ms ?? 0,
+              costUsd: usage.cost_usd ?? 0,
+              costInr: usage.cost_inr,
+              inputTokens: usage.input_tokens,
+              outputTokens: usage.output_tokens,
+              steps: d.steps_used,
+              maxSteps: d.max_steps,
+              hitStepLimit: Boolean(d.hit_step_limit),
+            },
+          }));
           // Streaming shows every iteration's text, including the model
           // narrating what it is about to do. `reply` is the final
           // iteration only, so settling on it leaves the answer without the
@@ -362,6 +383,7 @@ export default function App() {
                           );
                         })()}
                         <ToolTrace calls={turn.calls} gate={turn.gate} />
+                        {turn.metrics && <TurnMeta m={turn.metrics} />}
                       </>
                     )}
                   </div>
@@ -438,6 +460,20 @@ export default function App() {
         </main>
 
         <aside className="side">
+          <SessionMeta
+            turns={turns.filter((t) => t.role === "genie" && t.metrics).length}
+            toolCalls={turns.reduce(
+              (n, t) => n + (t.metrics?.toolCalls ?? 0),
+              0,
+            )}
+            costUsd={turns.reduce((n, t) => n + (t.metrics?.costUsd ?? 0), 0)}
+            costInr={turns.reduce((n, t) => n + (t.metrics?.costInr ?? 0), 0)}
+            model={
+              turns.findLast?.((t) => t.metrics)?.metrics?.servedModel ??
+              turns.find((t) => t.metrics)?.metrics?.model ??
+              ""
+            }
+          />
           <CartPanel cart={cart} />
           <OrderPanel order={order} onCancel={doCancel} />
           <ProfilePanel

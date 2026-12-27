@@ -23,7 +23,9 @@ services:
       - key: GENIE_MODEL
         value: claude-haiku-4-5
       - key: MODEL_PROVIDER
-        value: bedrock       # eval runs bill Bedrock, not first-party credit
+        sync: false          # "anthropic" (default) or "bedrock". Deliberately
+                             # not a literal: syncing bedrock without a key set
+                             # would leave the agent unable to answer at all.
       - key: BEDROCK_API_KEY
         sync: false          # the bedrock-api-key-... bearer token
       - key: AWS_REGION

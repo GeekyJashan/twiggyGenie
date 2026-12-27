@@ -35,6 +35,7 @@ from app.models import (
     Restaurant,
 )
 from app.policy import (
+    check_cancel_ack,
     DishFacts,
     PolicyViolation,
     UserProfile,
@@ -322,12 +323,31 @@ def is_cancellable(order, *, now: datetime | None = None) -> bool:  # noqa: ANN0
     return ((now or datetime.now(UTC)) - placed).total_seconds() <= grace
 
 
-async def cancel(session: AsyncSession, user_id: str, order_id: str) -> dict:
+async def cancel(
+    session: AsyncSession,
+    user_id: str,
+    order_id: str,
+    *,
+    confirm_cancel: bool = False,
+) -> dict:
+    """Cancel an order the user owns, once they have agreed to it.
+
+    The consent check lives here rather than in each router so both doors
+    enforce one rule - and so it runs **after** the ownership lookup. Asked
+    about someone else's order id, the answer must stay "no such order",
+    not "please confirm": the second tells a stranger the id exists.
+    """
     order = await get_for_user(session, user_id, order_id)
     await advance(session, order)
 
     if order.status == OrderStatus.CANCELLED.value:
+        # Already cancelled: nothing to consent to, and a repeat must stay
+        # idempotent rather than becoming an error.
         return await track(session, user_id, order_id)
+
+    violation = check_cancel_ack(order_id, confirm_cancel)
+    if violation is not None:
+        raise violation
 
     if not is_cancellable(order):
         raise PolicyViolation(

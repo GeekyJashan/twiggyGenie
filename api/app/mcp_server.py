@@ -725,13 +725,28 @@ async def track_order(
     annotations=_hints(destructive=True, idempotent=True),
     title="Cancel an order",
     description=(
-        "Cancel an order that has not been picked up yet. Only PLACED and "
-        "ACCEPTED orders can be cancelled; once the kitchen is preparing it is "
-        "too late."
+        "Cancel an order that has not been picked up yet.\n\n"
+        "**This always needs the user's confirmation first.** Tell them "
+        "which order you are about to cancel and what it cost, wait for "
+        "them to say yes, then call with confirm_cancel=true. A request to "
+        "cancel starts that conversation; it does not finish it. "
+        "Cancelling cannot be undone.\n\n"
+        "Use list_orders if you do not have the order_id - the user will "
+        "not know it."
     ),
 )
 async def cancel_order(
     order_id: Annotated[str, Field(description="An order id, e.g. ord_1a2b3c4d.")],
+    confirm_cancel: Annotated[
+        bool,
+        Field(
+            default=False,
+            description=(
+                "True only after the user has been told what will be "
+                "cancelled and has agreed. Required for every cancellation."
+            ),
+        ),
+    ] = False,
     idempotency_key: Annotated[str | None, Field(default=None, description=IDEMPOTENCY_HELP)] = None,
 ) -> OrderOut:
     # Cancelling is naturally idempotent - an already-cancelled order is
@@ -739,10 +754,14 @@ async def cancel_order(
     async with _guarded(
         "cancel_order",
         idempotency_key=idempotency_key,
-        request={"order_id": order_id},
+        request={"order_id": order_id, "confirm_cancel": confirm_cancel},
     ) as ctx:
         if ctx.replay is not None:
             return OrderOut.model_validate(ctx.replay)
-        out = order_out(await order_service.cancel(ctx.session, ctx.user.id, order_id))
+        out = order_out(
+            await order_service.cancel(
+                ctx.session, ctx.user.id, order_id, confirm_cancel=confirm_cancel
+            )
+        )
         await ctx.record(out)
         return out

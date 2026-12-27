@@ -131,10 +131,22 @@ async def cancel(
     order_id: str,
     user: UserDep,
     session: SessionDep,
+    confirm_cancel: bool = False,
     idempotency_key: IdempotencyKey = None,
 ) -> OrderOut:
+    """Cancel an order. Needs the user's agreement, like the MCP tool.
+
+    The rule belongs to the order, not to whichever surface is asking, so
+    both doors enforce it. The web app sends ``confirm_cancel=true`` from
+    its Cancel button because a person pressing a button labelled Cancel
+    *is* the agreement; an agent has to go and get one.
+    """
     async def run() -> OrderOut:
-        return order_out(await order_service.cancel(session, user.id, order_id))
+        return order_out(
+            await order_service.cancel(
+                session, user.id, order_id, confirm_cancel=confirm_cancel
+            )
+        )
 
     return await _idempotent(
         session, user, idempotency_key, "orders.cancel", {"order_id": order_id},

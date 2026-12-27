@@ -57,6 +57,7 @@ CONFIRMATION_CONSUMED = "confirmation_consumed"
 CONFIRMATION_STALE = "confirmation_stale"
 CART_EMPTY = "cart_empty"
 CART_DISCARD_UNACKNOWLEDGED = "cart_discard_unacknowledged"
+CANCEL_UNACKNOWLEDGED = "cancel_unacknowledged"
 NOT_FOUND = "not_found"
 NOT_CANCELLABLE = "not_cancellable"
 

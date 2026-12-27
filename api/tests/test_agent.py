@@ -376,3 +376,105 @@ class TestLoopbackMcp:
         hosts = Settings(public_base_url="https://api.example.com").mcp_allowed_host_list
         assert "127.0.0.1" in hosts
         assert "127.0.0.1:*" in hosts
+
+
+class TestEveryModelCallKnowsTheUser:
+    """No path may talk to the model without the profile.
+
+    The peanut-butter bug was not a broken rule - it was a path that had
+    never been given the user. The clarify turn has no tools by design, so
+    it could not call get_profile either, and it was the one place in the
+    system that did not know who it was talking to.
+
+    This parses the source and fails if a *new* model call appears without
+    the profile attached, because the next such path would fail the same way
+    and nothing else would notice.
+    """
+
+    @staticmethod
+    def _model_calls() -> list[ast.Call]:
+        from app.agent import genie
+
+        tree = ast.parse(inspect.getsource(genie))
+        return [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in ("stream", "create")
+            and isinstance(node.func.value, ast.Attribute)
+            and node.func.value.attr == "messages"
+        ]
+
+    def test_there_are_exactly_the_two_paths_we_know_about(self):
+        """A third would need auditing, not assuming."""
+        assert len(self._model_calls()) == 2, (
+            "a new model call appeared - does it pass the profile?"
+        )
+
+    def test_every_model_call_passes_a_system_prompt(self):
+        for call in self._model_calls():
+            assert any(k.arg == "system" for k in call.keywords), (
+                "a model call with no system prompt cannot know the user"
+            )
+
+    def test_every_system_prompt_carries_the_profile(self):
+        """Either directly, or via the cached wrapper that builds it."""
+        source = inspect.getsource(__import__("app.agent.genie", fromlist=["x"]))
+        for call in self._model_calls():
+            system = next(k.value for k in call.keywords if k.arg == "system")
+            rendered = ast.unparse(system)
+            assert "_profile_block" in rendered or "cached_system" in rendered, (
+                f"system={rendered} does not include the profile"
+            )
+        # cached_system must itself be built from a profile-bearing string.
+        assert "_profile_block(user, conflict)" in source
+
+    def test_the_eval_path_is_the_same_path(self):
+        """run_turn delegates to stream_turn, so the harness cannot measure
+        behaviour the app does not have."""
+        from app.agent.genie import Genie
+
+        assert "stream_turn" in inspect.getsource(Genie.run_turn)
+
+
+class TestAllergenRefusalWithoutAModel:
+    """The one reply that must survive the model being unavailable."""
+
+    def test_it_names_the_allergen(self):
+        from app.agent.genie import _allergen_refusal
+
+        assert _allergen_refusal(frozenset({"peanut"})).startswith(
+            "Peanut is on your allergen list"
+        )
+
+    def test_it_agrees_in_number(self):
+        from app.agent.genie import _allergen_refusal
+
+        assert " is on" in _allergen_refusal(frozenset({"peanut"}))
+        assert " are on" in _allergen_refusal(frozenset({"dairy", "soy"}))
+
+    def test_it_lists_three_readably(self):
+        from app.agent.genie import _allergen_refusal
+
+        assert _allergen_refusal(frozenset({"egg", "soy", "shellfish"})).startswith(
+            "Egg, shellfish and soy are"
+        )
+
+    def test_underscored_allergens_read_as_words(self):
+        """"tree_nut" is a column value, not something to say out loud."""
+        from app.agent.genie import _allergen_refusal
+
+        said = _allergen_refusal(frozenset({"tree_nut"}))
+        assert "tree nut" in said.lower()
+        assert "_" not in said
+
+    def test_the_unconfigured_paths_use_it(self):
+        """Both degraded replies must prefer the refusal over their own
+        generic text."""
+        from app.agent import genie
+
+        source = inspect.getsource(genie)
+        assert source.count("_allergen_refusal(") >= 3, (
+            "expected the helper plus both unconfigured paths"
+        )

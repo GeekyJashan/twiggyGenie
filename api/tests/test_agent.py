@@ -503,3 +503,58 @@ class TestAllergenRefusalWithoutAModel:
         assert source.count("_allergen_refusal(") >= 3, (
             "expected the helper plus both unconfigured paths"
         )
+
+
+class TestToolTraceContract:
+    """What the browser is sent for the trace panel.
+
+    The panel renders input and output side by side and scrolls them, so it
+    needs the whole payload. The model does not - tool results sit in the
+    message list rather than the cached prefix, so they are re-sent on every
+    iteration and an unbounded one is paid for repeatedly.
+    """
+
+    def test_the_model_gets_a_bounded_copy(self):
+        from app.agent.genie import MODEL_RESULT_LIMIT, _for_model
+
+        big = "\n".join(f'  "key{i}": "value",' for i in range(600))
+        assert len(big) > MODEL_RESULT_LIMIT
+        out = _for_model(big)
+        assert len(out) < len(big)
+
+    def test_a_short_result_is_untouched(self):
+        from app.agent.genie import _for_model
+
+        payload = '{"item_count": 1, "total": 272}'
+        assert _for_model(payload) == payload
+
+    def test_truncation_says_so(self):
+        """A bare slice handed the model JSON ending mid-key, and it cannot
+        tell a short list from a cut one - so it described five restaurants
+        as though they were all of them."""
+        from app.agent.genie import _for_model
+
+        big = "\n".join(f'  "key{i}": "value",' for i in range(600))
+        out = _for_model(big)
+        assert "incomplete" in out
+        assert "Do not describe this as the full list" in out
+        assert "more characters were not shown" in out
+
+    def test_the_cut_lands_on_a_line_boundary(self):
+        """Mid-string is the one place a cut must not land."""
+        from app.agent.genie import _for_model
+
+        big = "\n".join(f'  "key{i}": "value",' for i in range(600))
+        head = _for_model(big).split("\n\n[...")[0]
+        assert head.endswith('"value",')
+
+    def test_the_browser_copy_is_not_truncated(self):
+        """`result` is what the trace panel renders; only the model's copy
+        is budgeted."""
+        import inspect
+
+        from app.agent import genie
+
+        source = inspect.getsource(genie)
+        assert '"result": payload,' in source
+        assert '_for_model(record["result"])' in source

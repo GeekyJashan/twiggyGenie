@@ -1099,6 +1099,21 @@ class TestSwapIsOptional:
         start = source.index("discard_ok = (")
         assert "settings.enable_swap" in source[start:start + 200]
 
+    def test_the_base_prompt_actively_suppresses_alternatives(self):
+        """Removing the instruction was not enough - the model volunteered a
+        runner-up anyway, so the latency saving did not land. Measured: 581
+        output tokens with only the removal, 406 with the prohibition."""
+        from app.agent.prompts import SYSTEM_PROMPT
+
+        assert "Name one dish, not two" in SYSTEM_PROMPT
+
+    def test_turning_swap_on_lifts_that_prohibition(self):
+        """Two contradictory instructions would be worse than either."""
+        from app.agent.prompts import SWAP_PROMPT
+
+        assert "replaces the" in SWAP_PROMPT
+        assert "name one dish, not two" in SWAP_PROMPT.lower()
+
     def test_health_publishes_the_flag(self):
         """The web app reads it from here, so the two halves cannot
         disagree about whether the feature is on."""

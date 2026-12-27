@@ -132,6 +132,7 @@ export async function getCart(token: string) {
 
 export interface ServerConfig {
   enable_swap: boolean;
+  genie_thinking: boolean;
 }
 
 /**
@@ -148,9 +149,15 @@ export async function getConfig(): Promise<ServerConfig> {
   try {
     const response = await fetch(`${API_BASE}/health`);
     const data = await response.json();
-    return { enable_swap: Boolean(data?.enable_swap) };
+    return {
+      enable_swap: Boolean(data?.enable_swap),
+      // Unlike swap, this defaults *on* when unknown: thinking is the
+      // current behaviour, and a failed config fetch should not silently
+      // change how the agent answers.
+      genie_thinking: data?.genie_thinking !== false,
+    };
   } catch {
-    return { enable_swap: false };
+    return { enable_swap: false, genie_thinking: true };
   }
 }
 
@@ -245,11 +252,14 @@ export async function* chat(
   message: string,
   history: { role: string; content: string }[],
   signal?: AbortSignal,
+  thinking?: boolean,
 ): AsyncGenerator<GenieEvent> {
   const response = await fetch(`${API_BASE}/api/genie/chat`, {
     method: "POST",
     headers: authHeaders(token),
-    body: JSON.stringify({ message, history }),
+    // `thinking` omitted entirely when undefined, so the server default
+    // applies rather than the client asserting one.
+    body: JSON.stringify({ message, history, ...(thinking === undefined ? {} : { thinking }) }),
     signal,
   });
   if (!response.ok) throw new Error(await response.text());

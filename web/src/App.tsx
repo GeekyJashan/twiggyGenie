@@ -91,6 +91,9 @@ export default function App() {
   // Server-owned feature flags; swap chips stay off unless the API
   // says otherwise, so the flag cannot disagree between the two halves.
   const [swapEnabled, setSwapEnabled] = useState(false);
+  // Extended thinking. Seeded from the server, then the user's choice wins
+  // and sticks - it is a speed/quality dial they can feel, not a secret.
+  const [thinking, setThinking] = useState<boolean | undefined>(undefined);
 
   // Voice. Input is push-to-talk; output is a preference that sticks,
   // because having every reply read aloud is a strong opinion either way.
@@ -114,7 +117,16 @@ export default function App() {
   useEffect(primeVoices, []);
 
   useEffect(() => {
-    void getConfig().then((c) => setSwapEnabled(c.enable_swap));
+    void getConfig().then((c) => {
+      setSwapEnabled(c.enable_swap);
+      let stored: string | null = null;
+      try {
+        stored = localStorage.getItem("twiggy.thinking");
+      } catch {
+        /* private mode - fall back to the server default */
+      }
+      setThinking(stored === null ? c.genie_thinking : stored === "on");
+    });
   }, []);
 
   // Restore the last active session so a refresh does not lose the cart.
@@ -291,7 +303,7 @@ export default function App() {
       });
 
     try {
-      for await (const event of chat(token, message, history)) {
+      for await (const event of chat(token, message, history, undefined, thinking)) {
         const e = event as GenieEvent;
         if (e.type === "gate") {
           const gate = e;
@@ -449,6 +461,26 @@ export default function App() {
             <span className="chip">{profile.city}</span>
           </div>
           <div className="spacer" />
+          <button
+            className={`ghost think-toggle ${thinking ? "on" : ""}`}
+            aria-pressed={Boolean(thinking)}
+            title={
+              thinking
+                ? "Thinking on — more careful, slower"
+                : "Thinking off — faster, may choose less well"
+            }
+            onClick={() => {
+              const next = !thinking;
+              setThinking(next);
+              try {
+                localStorage.setItem("twiggy.thinking", next ? "on" : "off");
+              } catch {
+                /* private mode - the toggle still works for this session */
+              }
+            }}
+          >
+            {thinking ? "Thinking" : "Fast"}
+          </button>
           {canSpeak && (
             <button
               className={`ghost speak-toggle ${speakReplies ? "on" : ""}`}

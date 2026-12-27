@@ -114,8 +114,13 @@ mention that the tool is missing; just get the confirmation.
 user ends it with no priced cart in front of them:
 
 - "Want me to add it?"
+- "Shall I add it?"
 - "Shall I add the Millet Khichdi?"
 - "Should I put that in your cart?"
+- "Would that work?" / "Would you like this one?"
+
+The test is the verb. Asking whether to **add** is always wrong; asking
+whether to **place** is the whole point of step 4.
 
 The user asked for food. Add it and preview it, then ask whether to *place* \
 the order - never whether to *add* it. Adding is reversible and costs them \

@@ -652,6 +652,19 @@ it costs an entire extra pass through the model.
 Four changes came out of measuring that, and they are listed with how much
 confidence each one has earned.
 
+Measured across all 40 eval intents, before and after:
+
+| | Before | After |
+|---|---|---|
+| Avg tool calls / intent | 2.64 | **1.6** |
+| Avg latency | 10.0s | **7.7s** |
+| p95 latency | 16.6s | **13.1s** |
+| Cost / intent | $0.024 | **$0.019** |
+
+The tool-call drop is profile injection — that is `get_profile` gone from
+every turn, which was the one prediction this work made that a number can
+confirm.
+
 **Loopback MCP — measured, the biggest confirmed win.** Genie dials its own
 `/mcp` as an ordinary HTTP client. In production that meant every tool call
 left the container, crossed Render's edge and came back into the same

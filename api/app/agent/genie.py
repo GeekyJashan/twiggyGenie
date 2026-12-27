@@ -187,6 +187,27 @@ async def _turn_context(user: User) -> tuple[bool, str | None, int]:
     return view.is_empty, confirmation_id, item_count
 
 
+def _allergen_refusal(conflict: frozenset[str]) -> str:
+    """The conflict stated without asking the model.
+
+    Used where no model reply is coming - it is unconfigured, or billing has
+    stopped it. Everything else degrades to a vague prompt there, which is
+    fine for "something nice" and wrong for "I want peanut butter": the one
+    reply that must never be lost is the one that says no.
+    """
+    names = sorted(a.replace("_", " ") for a in conflict)
+    named = (
+        names[0]
+        if len(names) == 1
+        else f"{', '.join(names[:-1])} and {names[-1]}"
+    )
+    verb = "is" if len(names) == 1 else "are"
+    return (
+        f"{named.capitalize()} {verb} on your allergen list, so I cannot "
+        "order that for you. What would you like instead?"
+    )
+
+
 def _profile_block(user: User, conflict: frozenset[str] = frozenset()) -> str:
     """The user's profile, handed to the model instead of fetched.
 
@@ -397,7 +418,13 @@ class Genie:
             missing = (
                 "BEDROCK_API_KEY" if provider.is_bedrock() else "ANTHROPIC_API_KEY"
             )
-            result.reply = f"Genie is not configured: set {missing} on the server."
+            # Even with no model, say no to an allergen before saying
+            # anything about configuration.
+            result.reply = (
+                _allergen_refusal(allergen_clash)
+                if allergen_clash
+                else f"Genie is not configured: set {missing} on the server."
+            )
             yield {"type": "error", "message": result.reply}
             yield {"type": "done", "result": result}
             return
@@ -723,9 +750,14 @@ class Genie:
         peanut butter" from a peanut-allergic user by offering to find
         peanut butter desserts."""
         if not provider.configured():
+            # No model, so no phrasing help. An allergen conflict still has
+            # to be said; a vague prompt in its place is the original bug
+            # with a different cause.
             result.reply = (
-                "What are you in the mood for - something light, a biryani, "
-                "or dessert?"
+                _allergen_refusal(conflict)
+                if conflict
+                else "What are you in the mood for - something light, a "
+                "full meal, or dessert?"
             )
             yield {"type": "text", "text": result.reply}
             return

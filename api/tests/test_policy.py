@@ -1206,3 +1206,85 @@ class TestThinkingFlag:
         )
         # No model, no thinking, still refused.
         assert check_allergens(profile, dish) is not None
+
+
+class TestCancellationGrace:
+    """Cancellation has to stay reachable through a conversation.
+
+    The lifecycle rule is "before the kitchen commits" - PLACED or
+    ACCEPTED, the first 20% of the ETA. Under SIMULATOR_SPEEDUP=60 that is
+    **4.4 real seconds** on a 22-minute order, measured: by the time a chat
+    turn finishes the window has closed, so "cancel my order" could never
+    work no matter how well the agent behaved.
+
+    The simulator compresses the world - kitchen, rider, traffic. It must
+    not compress the person.
+    """
+
+    @staticmethod
+    def _order(status, age_seconds):
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            status=status, placed_at=now - timedelta(seconds=age_seconds)
+        ), now
+
+    @pytest.mark.parametrize(
+        ("status", "age"),
+        [("PLACED", 2), ("ACCEPTED", 5), ("PREPARING", 10),
+         ("PREPARING", 30), ("OUT_FOR_DELIVERY", 40)],
+    )
+    def test_cancellable_inside_the_grace_window(self, status, age):
+        from app.commerce.orders import is_cancellable
+
+        order, now = self._order(status, age)
+        assert is_cancellable(order, now=now)
+
+    def test_not_cancellable_once_the_grace_expires(self):
+        from app.commerce.orders import is_cancellable
+
+        order, now = self._order("PREPARING", 90)
+        assert not is_cancellable(order, now=now)
+
+    @pytest.mark.parametrize("status", ["DELIVERED", "CANCELLED"])
+    def test_an_outcome_is_never_undone_by_the_grace(self, status):
+        """At 60x an order is delivered in ~22 seconds, well inside a
+        60-second grace. The grace compensates for compressed time; it does
+        not reverse what already happened."""
+        from app.commerce.orders import is_cancellable
+
+        order, now = self._order(status, 20)
+        assert not is_cancellable(order, now=now)
+
+    def test_the_lifecycle_rule_still_applies_with_the_grace_off(self):
+        from app.commerce.orders import is_cancellable
+        from app.config import settings
+
+        original = settings.cancel_grace_seconds
+        try:
+            settings.cancel_grace_seconds = 0
+            early, now = self._order("ACCEPTED", 1)
+            late, now2 = self._order("PREPARING", 1)
+            assert is_cancellable(early, now=now)
+            assert not is_cancellable(late, now=now2)
+        finally:
+            settings.cancel_grace_seconds = original
+
+    def test_it_never_binds_at_real_time_speed(self):
+        """20% of a 30-minute delivery is six minutes, so at
+        SIMULATOR_SPEEDUP=1 the grace is already redundant and changes
+        nothing."""
+        from app.config import Settings
+
+        eta_minutes, speedup = 30, 1.0
+        lifecycle_window = (eta_minutes * 60 / speedup) * 0.20
+        assert lifecycle_window > Settings().cancel_grace_seconds
+
+    def test_the_flag_the_ui_reads_uses_the_same_rule(self):
+        """A Cancel button that disagrees with the server is worse than no
+        button."""
+        import inspect
+
+        from app.commerce import orders
+
+        source = inspect.getsource(orders)
+        assert '"cancellable": is_cancellable(order),' in source

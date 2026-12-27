@@ -660,3 +660,111 @@ class TestFalseClaims:
 
         assert "Never say you did something you did not do" in SYSTEM_PROMPT
         assert "Saying it is not doing it" in SYSTEM_PROMPT
+
+
+class TestInjectProfileFlag:
+    """INJECT_PROFILE, the switch that makes the latency claim falsifiable.
+
+    Profile injection is the project's largest measured latency win, and the
+    claim was previously only checkable by reading the diff. The flag exists
+    so the version without it can be run through the evals and compared.
+
+    The risk the tests below exist for: the profile and the allergen-conflict
+    instructions used to be one function, so turning the optimisation off
+    would also have turned off the ambiguous-"nut" question and the conflict
+    refusal - changing two things in a comparison meant to isolate one, and
+    losing guardrail behaviour on the way.
+    """
+
+    def test_injection_is_on_by_default(self):
+        from app.config import Settings
+
+        assert Settings.model_fields["inject_profile"].default is True
+
+    def test_the_two_prompts_differ_only_in_who_fetches_the_profile(self):
+        from app.agent.prompts import PROFILE_FETCH, PROFILE_GIVEN, SYSTEM_PROMPT
+
+        # The guard that makes the swap safe: a prompt edit that breaks the
+        # match must fail loudly rather than replace nothing.
+        assert PROFILE_GIVEN in SYSTEM_PROMPT
+
+        swapped = SYSTEM_PROMPT.replace(PROFILE_GIVEN, PROFILE_FETCH)
+        assert swapped != SYSTEM_PROMPT
+        assert "do not call get_profile" not in swapped.lower()
+        assert "call get_profile first" in swapped.lower()
+        # The one thing neither version may do.
+        for prompt in (SYSTEM_PROMPT, swapped):
+            assert "ask the user to confirm an allergen" in prompt.lower()
+
+    def test_the_allergen_clash_survives_the_flag(self):
+        """The whole point of splitting it out of _profile_block."""
+        from app.agent.genie import _allergen_clash
+
+        conflict = _allergen_clash(conflict=frozenset({"peanut"}))
+        assert "peanut" in conflict
+        assert "allergen list" in conflict
+
+        ambiguous = _allergen_clash(ambiguous=frozenset({"peanut", "tree_nut"}))
+        assert "tree nut" in ambiguous
+        assert "which they meant" in ambiguous.lower()
+
+        assert _allergen_clash() == ""
+
+    def test_conflict_wins_over_ambiguity(self):
+        """A named allergen is certain; do not ask which kind they meant."""
+        from app.agent.genie import _allergen_clash
+
+        both = _allergen_clash(
+            conflict=frozenset({"peanut"}), ambiguous=frozenset({"tree_nut"})
+        )
+        assert "which they meant" not in both.lower()
+        assert "peanut" in both
+
+    def test_profile_block_still_carries_the_clash_when_injecting(self):
+        """Behaviour under the default setting must be byte-identical to
+        before the split."""
+        from app.agent.genie import _allergen_clash, _profile_block
+
+        user = SimpleNamespace(
+            display_name="Jashan", city="Mumbai", address_line="Home",
+            diet="jain", allergens=["peanut"], budget_default=400,
+        )
+        conflict = frozenset({"peanut"})
+        assert _profile_block(user, conflict).endswith(_allergen_clash(conflict))
+
+    def test_the_flag_is_visible_on_health(self):
+        """An eval run's numbers mean nothing without knowing which prompt
+        produced them, so the live service has to say."""
+        import inspect
+
+        from app.main import app  # noqa: F401
+        from app import main
+
+        assert '"inject_profile": settings.inject_profile' in inspect.getsource(main)
+
+    def test_the_clarify_path_keeps_the_profile_either_way(self):
+        """That turn is passed no tools, so get_profile is not an option."""
+        import inspect
+
+        from app.agent import genie
+
+        source = inspect.getsource(genie.Genie._ask_one_question)
+        assert "_profile_block(user, conflict, ambiguous)" in source
+        assert "inject_profile" not in source
+
+    def test_the_agent_loop_actually_branches_on_the_flag(self):
+        """The pieces above are all correct in isolation; this is the wiring.
+
+        Checked in source because _agent_loop is an async generator that
+        needs a live client and an MCP session to run.
+        """
+        import inspect
+
+        from app.agent import genie
+
+        source = inspect.getsource(genie.Genie._agent_loop)
+        assert "if settings.inject_profile:" in source
+        assert "system.replace(PROFILE_GIVEN, PROFILE_FETCH)" in source
+        # The off branch must still append the guardrail.
+        off = source.split("if settings.inject_profile:")[1]
+        assert "_allergen_clash(conflict, ambiguous)" in off

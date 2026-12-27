@@ -66,6 +66,21 @@ class Settings(BaseSettings):
 
     enable_swap: bool = False
 
+    #: Hand the model the user's profile in the system prompt instead of
+    #: making it call ``get_profile``.
+    #:
+    #: On by default because it is the project's largest measured latency
+    #: win: the tool was the first call on almost every turn, costing a
+    #: model round trip to decide on it and an HTTP round trip to answer.
+    #: The flag exists so that claim stays falsifiable - set
+    #: INJECT_PROFILE=false and run the evals to measure the version
+    #: without it.
+    #:
+    #: Safety is unaffected either way. Diet and allergens are enforced
+    #: below the tool boundary on every call, and the allergen-conflict
+    #: instructions are appended under both settings.
+    inject_profile: bool = True
+
     loopback_mcp: bool = False
     #: Explicit override, mainly for tests that run the API on a known port.
     internal_base_url: str = ""

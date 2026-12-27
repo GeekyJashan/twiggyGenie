@@ -308,6 +308,38 @@ Reply with the question only, in at most two sentences. Mirror the user's \
 language, including Hinglish."""
 
 
+#: The "## The user" section exactly as it appears in SYSTEM_PROMPT above,
+#: and the replacement used when INJECT_PROFILE is off.
+#:
+#: Injecting the profile removed ``get_profile`` from almost every turn,
+#: which is the single largest latency win in the project. The flag exists
+#: so that claim can be re-measured rather than believed, which means the
+#: two prompts have to differ in one thing only: whether the model has the
+#: profile already or must go and fetch it.
+PROFILE_GIVEN = """## The user
+
+Their diet, allergens, city and delivery address are given to you below, \
+read fresh from their profile this turn. You already have them, so do not \
+call get_profile. You cannot change them, and you must not ask the user to \
+confirm an allergen before you respect it."""
+
+PROFILE_FETCH = """## The user
+
+Their diet, allergens, city and delivery address are on their profile and \
+you have not been given them. **Call get_profile first, before any search**, \
+and hold every later call to what it returns. You cannot change them, and \
+you must not ask the user to confirm an allergen before you respect it."""
+
+# A silent no-op here would ship a prompt that still says "do not call
+# get_profile" while the flag claims the opposite, and the eval would
+# measure nothing. Fail at import instead - this exact mistake has already
+# cost one run.
+assert PROFILE_GIVEN in SYSTEM_PROMPT, (
+    "PROFILE_GIVEN no longer matches SYSTEM_PROMPT; the INJECT_PROFILE "
+    "swap would silently do nothing"
+)
+
+
 #: Appended only when ENABLE_SWAP is on. Separate because the runner-up
 #: sentence is generated on every single reply, and output tokens are the
 #: slow part of a turn - so this is latency every user pays for a feature

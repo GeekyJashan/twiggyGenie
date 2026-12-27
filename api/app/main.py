@@ -193,6 +193,9 @@ async def health() -> dict:
         # so the server stays the single source of truth for the flag.
         "enable_swap": settings.enable_swap,
         "genie_thinking": settings.genie_thinking,
+        # Which prompt the agent is running: profile handed over, or fetched
+        # with get_profile. An eval run's numbers are meaningless without it.
+        "inject_profile": settings.inject_profile,
     }
 
 

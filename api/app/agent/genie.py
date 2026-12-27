@@ -40,7 +40,13 @@ from app.agent import provider
 from app.agent.claims import WorldState, false_claim
 from app.agent.model_params import build_params
 from app.agent.pricing import Usage
-from app.agent.prompts import CLARIFY_SYSTEM_PROMPT, SWAP_PROMPT, SYSTEM_PROMPT
+from app.agent.prompts import (
+    CLARIFY_SYSTEM_PROMPT,
+    PROFILE_FETCH,
+    PROFILE_GIVEN,
+    SWAP_PROMPT,
+    SYSTEM_PROMPT,
+)
 from app.commerce import cart as cart_service
 from app.commerce import orders as order_service
 from app.config import settings
@@ -218,6 +224,41 @@ def _allergen_refusal(conflict: frozenset[str]) -> str:
     )
 
 
+def _allergen_clash(
+    conflict: frozenset[str] = frozenset(),
+    ambiguous: frozenset[str] = frozenset(),
+) -> str:
+    """What to do when the request collides with the user's own allergens.
+
+    Deliberately NOT part of ``_profile_block``. These two were one function
+    until INJECT_PROFILE existed, and turning the profile off would then have
+    turned this off with it - quietly dropping the ambiguous-"nut" question
+    and the conflict refusal, which are guardrail behaviour and nothing to do
+    with where the profile came from. A flag meant to measure one change must
+    not change two.
+    """
+    if ambiguous and not conflict:
+        named = ", ".join(sorted(a.replace("_", " ") for a in ambiguous))
+        return (
+            f"\n\n**They have asked for something that might mean {named}, "
+            f"which is on their allergen list - or might mean a kind they "
+            f"can eat.** Ask which they meant, in one short question, and "
+            f"name both options. Do not refuse outright: refusing denies "
+            f"them food that is safe for them. Do not add anything until "
+            f"they answer."
+        )
+    if conflict:
+        named = ", ".join(sorted(conflict))
+        return (
+            f"\n\n**They have just asked for {named}, which is on their own "
+            f"allergen list.** Say so plainly in your first sentence - they "
+            f"may have forgotten, or be ordering for someone else. Do not ask "
+            f"a clarifying question about it, and do not offer it in any "
+            f"form. Offer the closest thing that is free of {named}."
+        )
+    return ""
+
+
 def _profile_block(
     user: User,
     conflict: frozenset[str] = frozenset(),
@@ -241,26 +282,7 @@ def _profile_block(
     """
     allergens = ", ".join(user.allergens or []) or "none"
     budget = f"Rs {user.budget_default}" if user.budget_default else "not set"
-    clash = ""
-    if ambiguous and not conflict:
-        named = ", ".join(sorted(a.replace("_", " ") for a in ambiguous))
-        clash = (
-            f"\n\n**They have asked for something that might mean {named}, "
-            f"which is on their allergen list - or might mean a kind they "
-            f"can eat.** Ask which they meant, in one short question, and "
-            f"name both options. Do not refuse outright: refusing denies "
-            f"them food that is safe for them. Do not add anything until "
-            f"they answer."
-        )
-    elif conflict:
-        named = ", ".join(sorted(conflict))
-        clash = (
-            f"\n\n**They have just asked for {named}, which is on their own "
-            f"allergen list.** Say so plainly in your first sentence - they "
-            f"may have forgotten, or be ordering for someone else. Do not ask "
-            f"a clarifying question about it, and do not offer it in any "
-            f"form. Offer the closest thing that is free of {named}."
-        )
+    clash = _allergen_clash(conflict, ambiguous)
     return (
         "\n\n## This user\n\n"
         f"- Name: {user.display_name or 'Guest'}\n"
@@ -632,7 +654,15 @@ class Genie:
         system = SYSTEM_PROMPT
         if settings.enable_swap:
             system += SWAP_PROMPT
-        system += _profile_block(user, conflict, ambiguous)
+        if settings.inject_profile:
+            system += _profile_block(user, conflict, ambiguous)
+        else:
+            # Measuring the version without profile injection. The model is
+            # told to fetch the profile itself, and the allergen-conflict
+            # instructions are still appended - those are a guardrail, not
+            # part of the optimisation being measured.
+            system = system.replace(PROFILE_GIVEN, PROFILE_FETCH)
+            system += _allergen_clash(conflict, ambiguous)
         if confirmation_id:
             # Handed over explicitly rather than hoped for: the model cannot
             # recall an id from a previous turn's tool result, because history
@@ -915,6 +945,11 @@ class Genie:
 
         async with self._client.messages.stream(
             model=self._wire_model,
+            # Always the injected profile, whatever INJECT_PROFILE says:
+            # this turn is passed no tools, so get_profile is not an
+            # option and withholding the profile would leave it unable to
+            # ask an allergen question at all. Nothing is being measured
+            # here either - there is no tool call to save.
             system=CLARIFY_SYSTEM_PROMPT + _profile_block(user, conflict, ambiguous),
             messages=[*history, {"role": "user", "content": message}],
             # One short question; no thinking needed, and no tools are passed

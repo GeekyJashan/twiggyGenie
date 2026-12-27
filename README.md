@@ -356,6 +356,7 @@ and skip automatically when no server is running.
 | `GENIE_MODEL` | `claude-haiku-4-5` | |
 | `GENIE_THINKING` | `false` | extended thinking; also a Fast/Thinking toggle in the UI |
 | `ENABLE_SWAP` | `false` | runner-up suggestions and one-click swap chips |
+| `INJECT_PROFILE` | `true` | hand the profile to the model in the system prompt; `false` makes it call `get_profile` instead, costing an agent iteration |
 | `LOOPBACK_MCP` | `false` | Genie dials its own `/mcp` over loopback |
 | `SIMULATOR_SPEEDUP` | `60` | compresses a 30-minute delivery into 30 seconds |
 | `CANCEL_GRACE_SECONDS` | `60` | keeps cancellation reachable in human time |

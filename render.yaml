@@ -38,6 +38,12 @@ services:
         sync: false          # this service's own URL - Genie dials its own /mcp
       - key: LOOPBACK_MCP
         value: "true"        # Genie's own MCP calls skip the public round trip
+      - key: INJECT_PROFILE
+        sync: false          # "true" (default) hands the model the profile in
+                             # the system prompt; "false" makes it call
+                             # get_profile. Deliberately not a literal so the
+                             # slower version can be measured without a
+                             # blueprint edit.
 
   - type: web
     name: twiggy-web

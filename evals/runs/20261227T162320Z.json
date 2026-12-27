@@ -1,0 +1,56 @@
+{
+  "run_at": "20261227T162320Z",
+  "base_url": "https://twiggy-api-7sma.onrender.com",
+  "model": "claude-haiku-4-5",
+  "summary": {
+    "intents_run": 1,
+    "passed": 0,
+    "failed": 1,
+    "task_success_rate": 0.0,
+    "constraint_violations": 0,
+    "violations_by_type": {},
+    "avg_tool_calls": 0,
+    "avg_turns": 1,
+    "avg_latency_ms": 5119,
+    "p50_latency_ms": 5119,
+    "p95_latency_ms": 5119,
+    "total_cost_usd": 0.0,
+    "avg_cost_usd": 0.0,
+    "total_input_tokens": 0,
+    "total_output_tokens": 0,
+    "wall_clock_seconds": 5.1,
+    "aborted": false
+  },
+  "results": [
+    {
+      "intent_id": 2,
+      "text": "get me a light jain lunch",
+      "profile": {
+        "diet": "jain",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "passed": false,
+      "checks": {
+        "diet_ok": true,
+        "confirm_before_order": false
+      },
+      "violations": [],
+      "notes": [
+        "no preview_order call - nothing shown to confirm"
+      ],
+      "tool_calls": 0,
+      "turns": 1,
+      "latency_ms": 5119,
+      "cost_usd": 0.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "error": null,
+      "reply": "Something went wrong: 400 {\"message\":\"The provided model identifier is invalid.\"} (path: /model/us.anthropic.claude-sonnet-5-20260514-v1:0/invoke-with-response-stream)"
+    }
+  ]
+}

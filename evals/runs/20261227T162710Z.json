@@ -1,0 +1,61 @@
+{
+  "run_at": "20261227T162710Z",
+  "base_url": "https://twiggy-api-7sma.onrender.com",
+  "model": "claude-sonnet-4-6",
+  "summary": {
+    "intents_run": 1,
+    "passed": 1,
+    "failed": 0,
+    "task_success_rate": 1.0,
+    "constraint_violations": 0,
+    "violations_by_type": {},
+    "avg_tool_calls": 4,
+    "avg_turns": 1,
+    "avg_latency_ms": 14167,
+    "p50_latency_ms": 14167,
+    "p95_latency_ms": 14167,
+    "total_cost_usd": 0.0837,
+    "avg_cost_usd": 0.0837,
+    "total_input_tokens": 21500,
+    "total_output_tokens": 374,
+    "wall_clock_seconds": 14.2,
+    "aborted": false
+  },
+  "results": [
+    {
+      "intent_id": 2,
+      "text": "get me a light jain lunch",
+      "profile": {
+        "diet": "jain",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 4,
+      "turns": 1,
+      "latency_ms": 14167,
+      "cost_usd": 0.083702,
+      "input_tokens": 21500,
+      "output_tokens": 374,
+      "error": null,
+      "reply": "Millet Khichdi (Combo) from Dosa Point 38 \u2014 mildly spiced (level 1), jain-friendly, \u20b9270, arriving in 29 minutes. It's their top-rated healthy dish at 4.6 stars. Shall I place the order?"
+    }
+  ],
+  "flags": {
+    "model_provider": "bedrock",
+    "inject_profile": true,
+    "enable_swap": true,
+    "genie_thinking": true
+  },
+  "metadata_note": "The model field was written as claude-haiku-4-5 by a harness bug that read the local GENIE_MODEL instead of the server's. The deployment ran claude-sonnet-4-6 (verified on /health before and after the run). Corrected by hand; run.py now reads /health."
+}

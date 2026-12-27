@@ -347,21 +347,35 @@ async def main() -> int:
     elif args.limit:
         intents = intents[: args.limit]
 
-    # Every run costs real money. Say so before spending it.
-    model_hint = os.environ.get("GENIE_MODEL", "claude-haiku-4-5")
-    print(f"Model: {model_hint}", file=sys.stderr)
-
     catalogue = load_catalogue()
 
+    # What ran, read from the server rather than from this shell.
+    #
+    # This used to be os.environ["GENIE_MODEL"], which is the *local* value
+    # and has nothing to do with the deployment being measured. A Sonnet run
+    # against production was filed as claude-haiku-4-5 because the laptop's
+    # .env said so - the published evidence named the wrong model. The flags
+    # come along for the same reason: a score means nothing without them.
+    settings_live: dict[str, Any] = {}
     async with httpx.AsyncClient(timeout=10.0) as probe:
         try:
             health = await probe.get(f"{BASE_URL}/health")
             health.raise_for_status()
+            settings_live = health.json()
         except Exception as exc:
             print(f"Cannot reach {BASE_URL}: {exc}", file=sys.stderr)
             print("Start the API first:  uvicorn app.main:app --port 8000",
                   file=sys.stderr)
             return 2
+
+    model_hint = settings_live.get("model") or "unknown"
+    flags = {
+        k: settings_live.get(k)
+        for k in ("model_provider", "inject_profile", "enable_swap", "genie_thinking")
+    }
+    # Every run costs real money. Say what is about to be spent on, and on what.
+    print(f"Model: {model_hint}", file=sys.stderr)
+    print(f"Flags: {flags}", file=sys.stderr)
 
     print(f"Running {len(intents)} intents against {BASE_URL} "
           f"(concurrency {args.concurrency})...\n", file=sys.stderr)
@@ -414,8 +428,7 @@ async def main() -> int:
     if stopped.is_set():
         print(f"\n  NOTE: aborted after {len(results)} of {len(intents)} intents; "
               "the numbers below cover only those.", file=sys.stderr)
-    model = next((s for s in results), None)
-    model_name = os.environ.get("GENIE_MODEL", "claude-haiku-4-5")
+    model_name = model_hint
 
     RUNS.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -426,6 +439,9 @@ async def main() -> int:
                 "run_at": stamp,
                 "base_url": BASE_URL,
                 "model": model_name,
+                # The deployment's own settings at run time. Without these a
+                # score cannot be attributed to a configuration.
+                "flags": flags,
                 "summary": summary,
                 "results": [s.to_dict() for s in results],
             },

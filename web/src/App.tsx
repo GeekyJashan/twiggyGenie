@@ -41,10 +41,12 @@ import {
   newChat,
   forgetSession,
   loadSessions,
+  forStorage,
   saveSession,
   startSession,
   switchTo,
   type Session,
+  type StoredTurn,
 } from "./sessions";
 
 interface Turn {
@@ -66,6 +68,17 @@ const SUGGESTIONS = [
   "Bhaiya ek paneer biryani bhej do",
 ];
 
+
+/** A stored turn, back in the shape the chat renders. */
+function fromStorage(turn: StoredTurn): Turn {
+  return {
+    role: turn.role,
+    text: turn.text,
+    calls: (turn.calls ?? []) as ToolCall[],
+    gate: turn.gate,
+    metrics: turn.metrics,
+  };
+}
 
 function autoGrow(el: HTMLTextAreaElement) {
   el.style.height = "auto";
@@ -140,7 +153,7 @@ export default function App() {
       setActiveId(current.id);
       setToken(current.token);
       setProfile(current.profile);
-      setTurns(current.turns.map((t) => ({ ...t, calls: [] })));
+      setTurns(current.turns.map(fromStorage));
     }
   }, []);
 
@@ -148,9 +161,12 @@ export default function App() {
   useEffect(() => {
     if (!activeId || !turns.length) return;
     saveSession(activeId, {
+      // The whole turn, not just its text: the tool trace, the bill and
+      // the per-turn cost are the interesting part of this interface, and
+      // dropping them made switching sessions look like data loss.
       turns: turns
         .filter((t) => t.text.trim() && !t.streaming)
-        .map((t) => ({ role: t.role, text: t.text })),
+        .map(forStorage),
     });
     setSessions(loadSessions());
   }, [activeId, turns]);
@@ -203,7 +219,7 @@ export default function App() {
     setActiveId(session?.id ?? null);
     setToken(session?.token ?? null);
     setProfile(session?.profile ?? null);
-    setTurns(session ? session.turns.map((t) => ({ ...t, calls: [] })) : []);
+    setTurns(session ? session.turns.map(fromStorage) : []);
     setCart(null);
     setOrder(null);
     setPastOrders([]);

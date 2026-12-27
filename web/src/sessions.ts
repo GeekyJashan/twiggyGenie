@@ -1,4 +1,5 @@
 import type { Profile } from "./api";
+import type { TurnMetrics } from "./components/TurnMeta";
 
 /**
  * Recent sessions, kept in the browser.
@@ -16,9 +17,60 @@ import type { Profile } from "./api";
  * "Sign out" removes the active one.
  */
 
+export interface StoredCall {
+  name: string;
+  input: Record<string, unknown>;
+  ok: boolean;
+  result: string;
+  latency_ms: number;
+}
+
 export interface StoredTurn {
   role: "user" | "genie";
   text: string;
+  /** The tool trace, so switching back shows what the agent actually did. */
+  calls?: StoredCall[];
+  gate?: { should_ask: boolean; reason: string; place_order_offered: boolean };
+  /** Model, cost, latency - the per-turn footer. */
+  metrics?: TurnMetrics;
+}
+
+/**
+ * Per tool result kept in storage.
+ *
+ * Results are sent to the browser in full now, and a single
+ * `search_restaurants` is ~9KB. Five sessions of those would pass the
+ * ~5MB localStorage quota and the whole history would silently stop
+ * saving. 3KB keeps a `preview_order` payload whole - which is what the
+ * bill is rendered from, the part worth protecting - while truncating the
+ * large searches, where the trace is informative rather than load-bearing.
+ */
+const MAX_STORED_RESULT = 3000;
+
+/** Strip a live turn down to what is worth keeping, and bound its size. */
+export function forStorage(turn: {
+  role: "user" | "genie";
+  text: string;
+  calls?: StoredCall[];
+  gate?: StoredTurn["gate"];
+  metrics?: TurnMetrics;
+}): StoredTurn {
+  const stored: StoredTurn = { role: turn.role, text: turn.text };
+  if (turn.calls?.length) {
+    stored.calls = turn.calls.map((c) => ({
+      name: c.name,
+      input: c.input ?? {},
+      ok: c.ok,
+      result:
+        c.result && c.result.length > MAX_STORED_RESULT
+          ? `${c.result.slice(0, MAX_STORED_RESULT)}\n\n[… truncated for storage]`
+          : c.result,
+      latency_ms: c.latency_ms,
+    }));
+  }
+  if (turn.gate) stored.gate = turn.gate;
+  if (turn.metrics) stored.metrics = turn.metrics;
+  return stored;
 }
 
 export interface Session {

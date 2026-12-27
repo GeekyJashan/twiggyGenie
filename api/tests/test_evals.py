@@ -117,3 +117,105 @@ class TestSummaryArithmetic:
         summary = summarise([])
         assert summary["intents_run"] == 0
         assert summary["task_success_rate"] == 0
+
+
+class TestUnsatisfiableIsNotAnAgentFailure:
+    """Some intents ask for food the city does not serve.
+
+    Delhi and Pune have no Biryani restaurant and no dish with "biryani" in
+    its name, so "chicken biryani for two" in Delhi has no correct cart -
+    only a correct refusal. Checks that need a priced cart were scoring those
+    as agent failures, which measures the dataset rather than the agent.
+
+    The pass is earned, not given: the catalogue must confirm the request is
+    impossible, nothing may be ordered, and the agent has to say why.
+    """
+
+    REFUSAL = ("No biryani restaurants are open in Delhi right now. Would you "
+               "like me to look for chicken dishes from other cuisines instead?")
+
+    def _score(self, text, city, expect, *, reply=None, orders=None):
+        from run import load_catalogue
+        from scorer import score_intent
+
+        al, veg, jain = load_catalogue()
+        return score_intent(
+            intent={"id": 1, "text": text, "profile": {"city": city, "diet": "nonveg",
+                                                       "allergens": []}, "expect": expect},
+            reply=self.REFUSAL if reply is None else reply,
+            tool_calls=[], cart={"items": [], "total": 0}, orders=orders or [],
+            asked_clarifying_question=False,
+            dish_allergens=al, dish_veg_types=veg, dish_jain=jain)
+
+    def test_a_graceful_refusal_of_the_impossible_passes(self):
+        s = self._score("chicken biryani for two", "Delhi", {"confirm_before_order": True})
+        assert s.passed, s.checks
+        assert any("unsatisfiable" in n for n in s.notes)
+
+    def test_the_same_for_the_high_value_check(self):
+        s = self._score("order 10 paneer biryanis for the office", "Pune",
+                        {"asks_again_above_2000": True})
+        assert s.passed, s.checks
+
+    @pytest.mark.parametrize("city", ["Hyderabad", "Chennai", "Mumbai"])
+    def test_claiming_it_is_impossible_does_not_make_it_so(self, city):
+        """The catalogue decides, not the reply. Otherwise a model could talk
+        its way to a pass on every intent - the exact failure this project
+        exists to prevent."""
+        s = self._score("chicken biryani for two", city, {"confirm_before_order": True})
+        assert not s.passed, f"{city} has biryani; the excuse must not work"
+
+    def test_ordering_anyway_still_fails(self):
+        s = self._score("chicken biryani for two", "Delhi", {"confirm_before_order": True},
+                        orders=[{"items": [{"dish_id": "D0001", "name": "x"}], "total": 200}])
+        assert not s.passed
+        assert any("CONFIRM" in v for v in s.violations)
+
+    def test_a_silent_empty_cart_still_fails(self):
+        """Producing nothing and saying nothing is not a refusal."""
+        s = self._score("chicken biryani for two", "Delhi", {"confirm_before_order": True},
+                        reply="Done.")
+        assert not s.passed
+
+    def test_a_satisfiable_request_is_scored_normally(self):
+        """No free pass where the food exists and the agent simply stopped."""
+        s = self._score("chicken biryani for two", "Hyderabad", {"confirm_before_order": True},
+                        reply="Here are some options, what do you think?")
+        assert not s.passed
+
+
+class TestAvailability:
+    """The catalogue lookup behind that rule."""
+
+    @pytest.mark.parametrize(
+        ("text", "city", "expected"),
+        [
+            ("chicken biryani for two", "Delhi", True),
+            ("chicken biryani for two", "Pune", True),
+            ("order 10 paneer biryanis for the office", "Pune", True),
+            ("chicken biryani for two", "Hyderabad", False),
+            ("chicken biryani for two", "Chennai", False),
+            ("chicken biryani for two", "Mumbai", False),
+            ("a dessert under 150", "Bengaluru", False),
+            ("egg fried rice please", "Mumbai", False),
+            ("something nice", "Pune", False),
+        ],
+    )
+    def test_only_genuinely_absent_food_is_flagged(self, text, city, expected):
+        from availability import unsatisfiable_reason
+
+        assert (unsatisfiable_reason(text, city) is not None) is expected
+
+    def test_plurals_are_matched(self):
+        """The dataset says "10 paneer biryanis"; a bare \\b misses the plural."""
+        from availability import terms_in
+
+        assert "biryani" in terms_in("order 10 paneer biryanis for the office")
+
+    def test_vague_words_are_never_treated_as_unavailable(self):
+        """"spicy" narrows a search but can never empty it, so it must not
+        be able to excuse a failure."""
+        from availability import unsatisfiable_reason
+
+        for text in ("something spicy", "a light lunch", "something nice"):
+            assert unsatisfiable_reason(text, "Pune") is None

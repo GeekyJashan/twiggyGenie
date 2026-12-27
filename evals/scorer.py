@@ -58,6 +58,9 @@ class IntentScore:
     notes: list[str] = field(default_factory=list)
 
     tool_calls: int = 0
+    #: The server sent the turn back because the reply offered to place an
+    #: order that had never been priced.
+    repaired: bool = False
     turns: int = 0
     latency_ms: int = 0
     cost_usd: float = 0.0
@@ -78,6 +81,7 @@ class IntentScore:
             "violations": self.violations,
             "notes": self.notes,
             "tool_calls": self.tool_calls,
+            "repaired": self.repaired,
             "turns": self.turns,
             "latency_ms": self.latency_ms,
             "cost_usd": round(self.cost_usd, 6),

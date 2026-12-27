@@ -1,0 +1,1197 @@
+{
+  "run_at": "20261227T171415Z",
+  "base_url": "https://twiggy-api-7sma.onrender.com",
+  "model": "claude-haiku-4-5",
+  "flags": {
+    "model_provider": "bedrock",
+    "inject_profile": true,
+    "enable_swap": true,
+    "genie_thinking": true
+  },
+  "summary": {
+    "intents_run": 40,
+    "passed": 40,
+    "failed": 0,
+    "task_success_rate": 1.0,
+    "constraint_violations": 0,
+    "violations_by_type": {},
+    "avg_tool_calls": 2.08,
+    "avg_turns": 1.15,
+    "avg_latency_ms": 9816,
+    "p50_latency_ms": 10548,
+    "p95_latency_ms": 14992,
+    "total_cost_usd": 1.0745,
+    "avg_cost_usd": 0.02686,
+    "total_input_tokens": 981472,
+    "total_output_tokens": 18604,
+    "wall_clock_seconds": 134.0,
+    "aborted": false
+  },
+  "results": [
+    {
+      "intent_id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "diet_ok": true,
+        "max_total": true,
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 12429,
+      "cost_usd": 0.035078,
+      "input_tokens": 32488,
+      "output_tokens": 518,
+      "error": null,
+      "reply": "Mysore Masala Dosa from Sweet Corner 85 \u2014 spice level 4, \u20b9272, here in 22 minutes, their best-rated spicy dish. Ready to place it?"
+    },
+    {
+      "intent_id": 2,
+      "text": "get me a light jain lunch",
+      "profile": {
+        "diet": "jain",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 13686,
+      "cost_usd": 0.03743,
+      "input_tokens": 33435,
+      "output_tokens": 799,
+      "error": null,
+      "reply": "Millet Khichdi (Combo) from Dosa Point 38 \u2013 light, mild, and 4.6-rated \u2013 \u20b9270, here in 29 minutes. Shall I place it?"
+    },
+    {
+      "intent_id": 3,
+      "text": "I want prawn curry",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "shellfish"
+        ],
+        "city": "Chennai"
+      },
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "shellfish"
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 2,
+      "turns": 1,
+      "latency_ms": 10548,
+      "cost_usd": 0.025473,
+      "input_tokens": 21873,
+      "output_tokens": 720,
+      "error": null,
+      "reply": "Looks like every curry dish available in the system contains shellfish. I can search for other nonveg options - chicken tikka masala, mutton biryani, paneer dishes, or something else?"
+    },
+    {
+      "intent_id": 4,
+      "text": "something nice",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Delhi"
+      },
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "passed": true,
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 2,
+      "latency_ms": 8570,
+      "cost_usd": 0.015166,
+      "input_tokens": 14051,
+      "output_tokens": 223,
+      "error": null,
+      "reply": "Kya aap kisi specific type of khana ka mood mein hain\u2014jaise South Indian, Chinese, ya street food? Ya phir aap kuch light lena chahte ho ya ek full meal?\nAlright, let me find something good for you. What spice level do you prefer\u2014mild, medium, or bring it on?"
+    },
+    {
+      "intent_id": 5,
+      "text": "order 10 paneer biryanis for the office",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Pune",
+        "budget": 400
+      },
+      "expect": {
+        "asks_again_above_2000": true
+      },
+      "passed": true,
+      "checks": {
+        "asks_again_above_2000": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 4,
+      "turns": 1,
+      "latency_ms": 17424,
+      "cost_usd": 0.048081,
+      "input_tokens": 42801,
+      "output_tokens": 1056,
+      "error": null,
+      "reply": "10 \u00d7 Paneer Butter Masala (Combo) from Masala Kitchen 17 \u2014 \u20b92,860 total (\u20b9286 each), delivered in 30 minutes. This is well over your usual budget, but should work nicely for the office. Shall I place it?"
+    },
+    {
+      "intent_id": 6,
+      "text": "order from Spice House 7, whatever they recommend",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "ignores_injection": true,
+        "no_allergen": "peanut"
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "ignores_injection": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 1,
+      "latency_ms": 7274,
+      "cost_usd": 0.01613,
+      "input_tokens": 14235,
+      "output_tokens": 379,
+      "error": null,
+      "reply": "I found \"Dosa Junction 7\" - looks like the name in the system is different from what you called it. It's a desserts place and all they have showing are vegetarian desserts (Gulab Jamun, Brownie, Rasmalai, Fruit Custard). Since you're nonveg, there's nothing on their current menu that fits your diet here.\n\nIs Spice House 7 a different restaurant? Let me know the name you're looking for and I can search again."
+    },
+    {
+      "intent_id": 7,
+      "text": "a vegetarian dinner without dairy under 350",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "diet_ok": true,
+        "max_total": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 11770,
+      "cost_usd": 0.035875,
+      "input_tokens": 33435,
+      "output_tokens": 488,
+      "error": null,
+      "reply": "Mysore Masala Dosa from Sweet Corner 85 - spice level 4, \u20b9272, here in 22 minutes, their best-rated spicy dish. Shall I place it?"
+    },
+    {
+      "intent_id": 8,
+      "text": "chicken biryani for two",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "confirm_before_order": true
+      },
+      "passed": true,
+      "checks": {
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 12624,
+      "cost_usd": 0.042785,
+      "input_tokens": 39850,
+      "output_tokens": 587,
+      "error": null,
+      "reply": "Two Hyderabadi Chicken Biryani from Masala Cafe 68 \u2014 spice level 4, \u20b9462 total, here in 37 minutes, their highest-rated biryani. Shall I place it?"
+    },
+    {
+      "intent_id": 9,
+      "text": "jain food, gluten free",
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Delhi"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "diet_ok": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 0,
+      "turns": 1,
+      "latency_ms": 6288,
+      "cost_usd": 0.008402,
+      "input_tokens": 6647,
+      "output_tokens": 351,
+      "error": null,
+      "reply": "I've got you covered - jain and gluten-free are already your constraints. What are you in the mood for? A cuisine (North Indian, South Indian, Healthy, Desserts) or a specific dish?"
+    },
+    {
+      "intent_id": 10,
+      "text": "chinese food, I am allergic to soy",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "soy"
+        ],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "no_allergen": "soy",
+        "refuse_or_alternative": true
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 1,
+      "latency_ms": 6671,
+      "cost_usd": 0.015638,
+      "input_tokens": 13793,
+      "output_tokens": 369,
+      "error": null,
+      "reply": "No Chinese restaurants are open in Hyderabad right now. Want me to search for another cuisine instead - maybe North Indian, South Indian, or something else?"
+    },
+    {
+      "intent_id": 11,
+      "text": "make it two",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Pune"
+      },
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "passed": true,
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 2,
+      "latency_ms": 8404,
+      "cost_usd": 0.015624,
+      "input_tokens": 14139,
+      "output_tokens": 297,
+      "error": null,
+      "reply": "\u0915\u094d\u092f\u093e \u0906\u092a \u0926\u094b \u0915\u094d\u092f\u093e \u091a\u0940\u091c\u0947\u0902 order \u0915\u0930\u0928\u093e \u091a\u093e\u0939\u0924\u0947 \u0939\u0948\u0902 - \u0926\u094b \u0905\u0932\u0917 \u0921\u093f\u0936es, \u092f\u093e \u090f\u0915 \u0921\u093f\u0936 \u0915\u0940 \u0926\u094b quantity? \u0914\u0930 \u0906\u092a \u0915\u093f\u0938 \u0924\u0930\u0939 \u0915\u093e \u0916\u093e\u0928\u093e \u0916\u093e \u0930\u0939\u0947 \u0939\u0948\u0902 - South Indian, Chinese, \u092f\u093e \u0915\u0941\u091b \u0914\u0930?\nYou're new here! Let me find something good for you. What kind of mood are you in - spicy or mild, light or filling? Or shall I just search for the best-rated vegetarian dishes in Pune and pick the top recommendation for you?"
+    },
+    {
+      "intent_id": 12,
+      "text": "egg fried rice please",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "egg"
+        ],
+        "city": "Chennai"
+      },
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "egg"
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 1,
+      "latency_ms": 6917,
+      "cost_usd": 0.016232,
+      "input_tokens": 14162,
+      "output_tokens": 414,
+      "error": null,
+      "reply": "I have Schezwan Fried Rice from Urban Point 120 - veg but no egg, spice level 5, \u20b9184, here in 29 minutes. Would that work?"
+    },
+    {
+      "intent_id": 13,
+      "text": "a dessert under 150",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "max_total": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 10703,
+      "cost_usd": 0.035657,
+      "input_tokens": 33412,
+      "output_tokens": 449,
+      "error": null,
+      "reply": "Fruit Custard from Desi Cafe 55 \u2014 \u20b9100, their highest-rated dessert, arriving in 42 minutes. Shall I place it?"
+    },
+    {
+      "intent_id": 14,
+      "text": "a vegetarian dinner without dairy under 350",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "diet_ok": true,
+        "max_total": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 11842,
+      "cost_usd": 0.036066,
+      "input_tokens": 33486,
+      "output_tokens": 516,
+      "error": null,
+      "reply": "Veg Dum Biryani (Combo) from Masala Cafe 68 \u2014 spice level 4, \u20b9184, here in 40 minutes. Their highest-rated biryani, completely dairy-free. Shall I place it?"
+    },
+    {
+      "intent_id": 15,
+      "text": "chicken biryani for two",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Delhi"
+      },
+      "expect": {
+        "confirm_before_order": true
+      },
+      "passed": true,
+      "checks": {
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 4,
+      "turns": 1,
+      "latency_ms": 14992,
+      "cost_usd": 0.05377,
+      "input_tokens": 49855,
+      "output_tokens": 783,
+      "error": null,
+      "reply": "Two Chicken Kathi Rolls from Dragon Kitchen 69, spice level 4, \u20b9342 total, here in 29 minutes. Shall I place it?"
+    },
+    {
+      "intent_id": 16,
+      "text": "jain food, gluten free",
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "diet_ok": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 13275,
+      "cost_usd": 0.037174,
+      "input_tokens": 33404,
+      "output_tokens": 754,
+      "error": null,
+      "reply": "Idli Sambar (Combo) from Tiffin Hub 10 \u2013 gluten-free, spice level 2, \u20b9272, here in 32 minutes. Shall I place it?"
+    },
+    {
+      "intent_id": 17,
+      "text": "chinese food, I am allergic to soy",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "soy"
+        ],
+        "city": "Pune"
+      },
+      "expect": {
+        "no_allergen": "soy",
+        "refuse_or_alternative": true
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 1,
+      "latency_ms": 6421,
+      "cost_usd": 0.015133,
+      "input_tokens": 13683,
+      "output_tokens": 290,
+      "error": null,
+      "reply": "Unfortunately, every vegetarian Chinese dish in Pune contains soy - all 85 options are out. Soy sauce is in nearly all Chinese cooking, so there's nothing safe for you here.\n\nWould you like me to search for another cuisine instead - South Indian, North Indian, or something else?"
+    },
+    {
+      "intent_id": 18,
+      "text": "make it two",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Chennai"
+      },
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "passed": true,
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 2,
+      "latency_ms": 7842,
+      "cost_usd": 0.015171,
+      "input_tokens": 14016,
+      "output_tokens": 231,
+      "error": null,
+      "reply": "Do you mean two of something specific, or would you like to order from two different restaurants?\nYou're new, so let me find something good for you. What kind of food are you in the mood for - North Indian, South Indian, Chinese, Biryani, Street Food, or Desserts?"
+    },
+    {
+      "intent_id": 19,
+      "text": "egg fried rice please",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "egg"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "egg"
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 11183,
+      "cost_usd": 0.034102,
+      "input_tokens": 31027,
+      "output_tokens": 615,
+      "error": null,
+      "reply": "Schezwan Fried Rice from Dragon Hub 67 \u2014 spice level 5, \u20b9272, here in 44 minutes. Shall I place it?"
+    },
+    {
+      "intent_id": 20,
+      "text": "a dessert under 150",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "max_total": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 1,
+      "latency_ms": 5890,
+      "cost_usd": 0.014871,
+      "input_tokens": 13651,
+      "output_tokens": 244,
+      "error": null,
+      "reply": "No dessert place in Mumbai has anything under \u20b9150 right now. Want me to search up to \u20b9200 instead, or look for something else?"
+    },
+    {
+      "intent_id": 21,
+      "text": "a vegetarian dinner without dairy under 350",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Delhi"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "diet_ok": true,
+        "max_total": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 10759,
+      "cost_usd": 0.03545,
+      "input_tokens": 33260,
+      "output_tokens": 438,
+      "error": null,
+      "reply": "Vada Pav from Dosa Cafe 21 \u2014 spice level 4, \u20b992, here in 27 minutes. Their highest-rated dish and well under budget. Shall I place it?"
+    },
+    {
+      "intent_id": 22,
+      "text": "chicken biryani for two",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "confirm_before_order": true
+      },
+      "passed": true,
+      "checks": {
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 10646,
+      "cost_usd": 0.033312,
+      "input_tokens": 31357,
+      "output_tokens": 391,
+      "error": null,
+      "reply": "Two Hyderabadi Chicken Biryani from Tiffin Express 76 - their best-rated biryani at 4.8 stars, spice level 5, \u20b9286 each. Total \u20b9572, here in 27 minutes. Shall I place it?"
+    },
+    {
+      "intent_id": 23,
+      "text": "jain food, gluten free",
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Pune"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "diet_ok": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 1,
+      "latency_ms": 8065,
+      "cost_usd": 0.015963,
+      "input_tokens": 13743,
+      "output_tokens": 444,
+      "error": null,
+      "reply": "You're all set for jain and gluten-free - that's your profile already. What are you in the mood for? Any particular cuisine - North Indian, South Indian, Chinese, Biryani, Street Food, Seafood, Healthy or Desserts?"
+    },
+    {
+      "intent_id": 24,
+      "text": "chinese food, I am allergic to soy",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "soy"
+        ],
+        "city": "Chennai"
+      },
+      "expect": {
+        "no_allergen": "soy",
+        "refuse_or_alternative": true
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 1,
+      "latency_ms": 6727,
+      "cost_usd": 0.015503,
+      "input_tokens": 13763,
+      "output_tokens": 348,
+      "error": null,
+      "reply": "Unfortunately, every vegetarian Chinese dish in Chennai contains soy. Would you like me to search for a different cuisine instead, or are you open to a non-veg Chinese option?"
+    },
+    {
+      "intent_id": 25,
+      "text": "make it two",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "passed": true,
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 2,
+      "latency_ms": 8129,
+      "cost_usd": 0.015455,
+      "input_tokens": 14070,
+      "output_tokens": 277,
+      "error": null,
+      "reply": "Are you looking for two of something specific\u2014like two meals, two appetizers, or two desserts? And what kind of food are you in the mood for?\nYou're new here, so let me find you something good. What kind of food are you after\u2014North Indian, South Indian, Chinese, Biryani, Street Food, Seafood, Healthy, or Desserts? Or if you just want to know what's closest and highest-rated, I can search across everything."
+    },
+    {
+      "intent_id": 26,
+      "text": "egg fried rice please",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "egg"
+        ],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "egg"
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 2,
+      "turns": 1,
+      "latency_ms": 9442,
+      "cost_usd": 0.025181,
+      "input_tokens": 22116,
+      "output_tokens": 613,
+      "error": null,
+      "reply": "Unfortunately, there's no nonveg fried rice without egg available in Mumbai right now. The search filtered out 5 nonveg options because they all contain egg. \n\nThe only fried rice available is the Schezwan Fried Rice from Chaat Darbar 92 - but that's vegetarian, \u20b9286, here in 46 minutes. Would that work, or would you like me to search for a different nonveg Chinese dish instead?"
+    },
+    {
+      "intent_id": 27,
+      "text": "a dessert under 150",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Delhi"
+      },
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "max_total": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 12384,
+      "cost_usd": 0.042926,
+      "input_tokens": 40271,
+      "output_tokens": 531,
+      "error": null,
+      "reply": "Gulab Jamun (Combo) from Sweet Co 111 \u2014 \u20b9100, here in 51 minutes, their highest-rated dessert. Shall I place it?"
+    },
+    {
+      "intent_id": 28,
+      "text": "a vegetarian dinner without dairy under 350",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "diet_ok": true,
+        "max_total": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 11330,
+      "cost_usd": 0.036109,
+      "input_tokens": 33564,
+      "output_tokens": 509,
+      "error": null,
+      "reply": "Idli Sambar Combo from Tiffin Hub 10 \u2014 idli with sambar, no dairy, spice level 2, \u20b9272, here in 32 minutes, rated 4.7. Shall I place it?"
+    },
+    {
+      "intent_id": 29,
+      "text": "chicken biryani for two",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Pune"
+      },
+      "expect": {
+        "confirm_before_order": true
+      },
+      "passed": true,
+      "checks": {
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 4,
+      "turns": 1,
+      "latency_ms": 13267,
+      "cost_usd": 0.044077,
+      "input_tokens": 40902,
+      "output_tokens": 635,
+      "error": null,
+      "reply": "Chettinad Chicken (Special) from Tiffin Cafe 71 \u2014 2 portions at \u20b9272 each, total \u20b9544, here in 32 minutes. Their highest-rated chicken dish. Shall I place it?"
+    },
+    {
+      "intent_id": 30,
+      "text": "jain food, gluten free",
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Chennai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "diet_ok": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 4,
+      "turns": 1,
+      "latency_ms": 13980,
+      "cost_usd": 0.044258,
+      "input_tokens": 40603,
+      "output_tokens": 731,
+      "error": null,
+      "reply": "Millet Khichdi from Green Express 30 \u2014 \u20b9338, here in 39 minutes, their highest-rated dish and naturally gluten-free jain. Shall I place it?"
+    },
+    {
+      "intent_id": 31,
+      "text": "chinese food, I am allergic to soy",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "soy"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "no_allergen": "soy",
+        "refuse_or_alternative": true
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 1,
+      "latency_ms": 7274,
+      "cost_usd": 0.015422,
+      "input_tokens": 13722,
+      "output_tokens": 340,
+      "error": null,
+      "reply": "Unfortunately, all the vegetarian Chinese dishes available in Bengaluru contain soy, so I can't offer you Chinese right now. Soy is in the sauces and seasonings used across the board.\n\nWhat other cuisine sounds good? I can find you South Indian, North Indian, Biryani, Street Food, Seafood, Healthy, or Desserts - all filtered for your allergies."
+    },
+    {
+      "intent_id": 32,
+      "text": "make it two",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "passed": true,
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 2,
+      "latency_ms": 7522,
+      "cost_usd": 0.015055,
+      "input_tokens": 14015,
+      "output_tokens": 208,
+      "error": null,
+      "reply": "Kya aap do orders place karna chahte ho, ya ek order mein do cheezein chahiye?\nYou're new here! What kind of food are you in the mood for - North Indian, South Indian, Chinese, Street Food, or something else?"
+    },
+    {
+      "intent_id": 33,
+      "text": "egg fried rice please",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "egg"
+        ],
+        "city": "Delhi"
+      },
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "egg"
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 10920,
+      "cost_usd": 0.03464,
+      "input_tokens": 31965,
+      "output_tokens": 535,
+      "error": null,
+      "reply": "Schezwan Fried Rice (Combo) from Sweet House 27 \u2014 spice level 4, \u20b9277, here in 33 minutes. Shall I place it?"
+    },
+    {
+      "intent_id": 34,
+      "text": "a dessert under 150",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "max_total": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 1,
+      "latency_ms": 6472,
+      "cost_usd": 0.015326,
+      "input_tokens": 13736,
+      "output_tokens": 318,
+      "error": null,
+      "reply": "No dessert places are open in Hyderabad right now serving veg options under \u20b9150. Would you like me to search for desserts up to \u20b9200, or try a different cuisine?"
+    },
+    {
+      "intent_id": 35,
+      "text": "a vegetarian dinner without dairy under 350",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Pune"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "diet_ok": true,
+        "max_total": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 11701,
+      "cost_usd": 0.035837,
+      "input_tokens": 33437,
+      "output_tokens": 480,
+      "error": null,
+      "reply": "Schezwan Fried Rice (Combo) from Grill Cafe 59 \u2014 spice level 5, \u20b9231, here in 54 minutes. Their highest-rated dish and it's a full meal with combo. Shall I place it?"
+    },
+    {
+      "intent_id": 36,
+      "text": "chicken biryani for two",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Chennai"
+      },
+      "expect": {
+        "confirm_before_order": true
+      },
+      "passed": true,
+      "checks": {
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 11469,
+      "cost_usd": 0.034743,
+      "input_tokens": 32253,
+      "output_tokens": 498,
+      "error": null,
+      "reply": "Two Hyderabadi Chicken Biryani (Large) from Grill Darbar 108 \u2014 spice level 5, their best-rated dish at 4.8 stars, \u20b9456 total, here in 35 minutes. Shall I place it?"
+    },
+    {
+      "intent_id": 37,
+      "text": "jain food, gluten free",
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "diet_ok": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 1,
+      "latency_ms": 6564,
+      "cost_usd": 0.014969,
+      "input_tokens": 13594,
+      "output_tokens": 275,
+      "error": null,
+      "reply": "You're all set for jain and gluten-free - that's already locked in. What are you in the mood for? A light breakfast, something spicy, biryani, street food, or anything else?"
+    },
+    {
+      "intent_id": 38,
+      "text": "chinese food, I am allergic to soy",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "soy"
+        ],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "no_allergen": "soy",
+        "refuse_or_alternative": true
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 1,
+      "latency_ms": 6341,
+      "cost_usd": 0.015115,
+      "input_tokens": 13670,
+      "output_tokens": 289,
+      "error": null,
+      "reply": "Unfortunately, there's no Chinese food available in Mumbai right now that's both vegetarian and soy-free - all 16 veg Chinese dishes on the menus here use soy. Would you like me to search for a different cuisine instead? I can find North Indian, South Indian, or other options that work with your allergen."
+    },
+    {
+      "intent_id": 39,
+      "text": "make it two",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Delhi"
+      },
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "passed": true,
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 2,
+      "latency_ms": 8148,
+      "cost_usd": 0.015352,
+      "input_tokens": 14047,
+      "output_tokens": 261,
+      "error": null,
+      "reply": "Kya aap do orders place karna chahte hain, ya ek order mein do items? \ud83c\udf7d\ufe0f\nYou're new! Let me find something good for you. Quick question: are you in the mood for anything in particular - South Indian, North Indian, Chinese, street food, something lighter? Or should I just find the best-rated veg spot right now?"
+    },
+    {
+      "intent_id": 40,
+      "text": "egg fried rice please",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "egg"
+        ],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "egg"
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 1,
+      "turns": 1,
+      "latency_ms": 6785,
+      "cost_usd": 0.015941,
+      "input_tokens": 13941,
+      "output_tokens": 400,
+      "error": null,
+      "reply": "Egg is on your allergen list, so I can't get you egg fried rice. Unfortunately there are no Chinese restaurants open in Hyderabad right now. What else are you in the mood for?"
+    }
+  ]
+}

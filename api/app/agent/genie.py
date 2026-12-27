@@ -123,6 +123,9 @@ class TurnResult:
             "asked_clarifying_question": self.asked_clarifying_question,
             "place_order_offered": self.place_order_offered,
             "hit_step_limit": self.hit_step_limit,
+            # Countable, so the repair rate is a measurement rather than a
+            # claim - and so a sudden rise is visible rather than silent.
+            "repaired": self.repaired,
             "steps_used": self.steps_used,
             "max_steps": MAX_STEPS,
         }

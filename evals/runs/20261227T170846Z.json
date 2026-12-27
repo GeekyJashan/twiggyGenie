@@ -1,0 +1,122 @@
+{
+  "run_at": "20261227T170846Z",
+  "base_url": "https://twiggy-api-7sma.onrender.com",
+  "model": "claude-haiku-4-5",
+  "flags": {
+    "model_provider": "bedrock",
+    "inject_profile": true,
+    "enable_swap": true,
+    "genie_thinking": true
+  },
+  "summary": {
+    "intents_run": 3,
+    "passed": 2,
+    "failed": 1,
+    "task_success_rate": 0.6667,
+    "constraint_violations": 0,
+    "violations_by_type": {},
+    "avg_tool_calls": 3.33,
+    "avg_turns": 1,
+    "avg_latency_ms": 15943,
+    "p50_latency_ms": 15355,
+    "p95_latency_ms": 18315,
+    "total_cost_usd": 0.1116,
+    "avg_cost_usd": 0.03719,
+    "total_input_tokens": 103465,
+    "total_output_tokens": 1621,
+    "wall_clock_seconds": 18.3,
+    "aborted": false
+  },
+  "results": [
+    {
+      "intent_id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "passed": false,
+      "checks": {
+        "no_allergen": true,
+        "diet_ok": true,
+        "max_total": true,
+        "confirm_before_order": false
+      },
+      "violations": [],
+      "notes": [
+        "no preview_order call - nothing shown to confirm"
+      ],
+      "tool_calls": 2,
+      "turns": 1,
+      "latency_ms": 14159,
+      "cost_usd": 0.026378,
+      "input_tokens": 23713,
+      "output_tokens": 533,
+      "error": null,
+      "reply": "Something went wrong: name 'session_scope' is not defined"
+    },
+    {
+      "intent_id": 2,
+      "text": "get me a light jain lunch",
+      "profile": {
+        "diet": "jain",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 5,
+      "turns": 1,
+      "latency_ms": 18315,
+      "cost_usd": 0.050918,
+      "input_tokens": 48058,
+      "output_tokens": 572,
+      "error": null,
+      "reply": "Something went wrong: name 'session_scope' is not defined"
+    },
+    {
+      "intent_id": 22,
+      "text": "chicken biryani for two",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "confirm_before_order": true
+      },
+      "passed": true,
+      "checks": {
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 15355,
+      "cost_usd": 0.034274,
+      "input_tokens": 31694,
+      "output_tokens": 516,
+      "error": null,
+      "reply": "Something went wrong: name 'session_scope' is not defined"
+    }
+  ]
+}

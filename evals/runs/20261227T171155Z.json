@@ -1,0 +1,120 @@
+{
+  "run_at": "20261227T171155Z",
+  "base_url": "https://twiggy-api-7sma.onrender.com",
+  "model": "claude-haiku-4-5",
+  "flags": {
+    "model_provider": "bedrock",
+    "inject_profile": true,
+    "enable_swap": true,
+    "genie_thinking": true
+  },
+  "summary": {
+    "intents_run": 3,
+    "passed": 3,
+    "failed": 0,
+    "task_success_rate": 1.0,
+    "constraint_violations": 0,
+    "violations_by_type": {},
+    "avg_tool_calls": 3,
+    "avg_turns": 1,
+    "avg_latency_ms": 17299,
+    "p50_latency_ms": 16758,
+    "p95_latency_ms": 18886,
+    "total_cost_usd": 0.1164,
+    "avg_cost_usd": 0.03882,
+    "total_input_tokens": 106883,
+    "total_output_tokens": 1913,
+    "wall_clock_seconds": 18.9,
+    "aborted": false
+  },
+  "results": [
+    {
+      "intent_id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "diet_ok": true,
+        "max_total": true,
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 18886,
+      "cost_usd": 0.045811,
+      "input_tokens": 41536,
+      "output_tokens": 855,
+      "error": null,
+      "reply": "Mysore Masala Dosa from Sweet Corner 85 - spice level 4, \u20b9272, arriving in 22 minutes. Shall I place it?"
+    },
+    {
+      "intent_id": 2,
+      "text": "get me a light jain lunch",
+      "profile": {
+        "diet": "jain",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 16253,
+      "cost_usd": 0.036305,
+      "input_tokens": 33610,
+      "output_tokens": 539,
+      "error": null,
+      "reply": "Millet Khichdi (Combo) from Dosa Point 38 \u2014 \u20b9270, here in 29 minutes. Shall I place it?"
+    },
+    {
+      "intent_id": 22,
+      "text": "chicken biryani for two",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Hyderabad"
+      },
+      "expect": {
+        "confirm_before_order": true
+      },
+      "passed": true,
+      "checks": {
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "notes": [],
+      "tool_calls": 3,
+      "turns": 1,
+      "latency_ms": 16758,
+      "cost_usd": 0.034332,
+      "input_tokens": 31737,
+      "output_tokens": 519,
+      "error": null,
+      "reply": "Two Hyderabadi Chicken Biryani (Combo) from Tiffin Express 76 \u2014 spice level 5, \u20b9572 total, here in 27 minutes. Their highest-rated biryani. Shall I place it?"
+    }
+  ]
+}

@@ -150,6 +150,7 @@ async def run_intent(
         cost = 0.0
         tokens_in = tokens_out = 0
         asked = False
+        repaired = False
         reply = ""
         error = None
 
@@ -159,6 +160,7 @@ async def run_intent(
             reply = turn.get("reply", "")
             tool_calls += turn.get("tool_calls", [])
             asked = asked or bool(turn.get("asked_clarifying_question"))
+            repaired = repaired or bool(turn.get("repaired"))
             usage = turn.get("usage", {}) or {}
             cost += usage.get("cost_usd", 0.0)
             tokens_in += usage.get("input_tokens", 0)
@@ -210,6 +212,7 @@ async def run_intent(
         dish_jain=jain,
     )
     score.tool_calls = len(tool_calls)
+    score.repaired = repaired
     score.turns = turns
     score.latency_ms = int((time.perf_counter() - started) * 1000)
     score.cost_usd = cost
@@ -248,6 +251,8 @@ def summarise(scores: list[IntentScore]) -> dict[str, Any]:
         "avg_tool_calls": round(statistics.mean([s.tool_calls for s in scores]), 2)
         if scores
         else 0,
+        # How often the unbacked-offer invariant had to intervene.
+        "repaired": sum(1 for s in scores if s.repaired),
         "avg_turns": round(statistics.mean([s.turns for s in scores]), 2)
         if scores
         else 0,
@@ -292,6 +297,7 @@ def render_markdown(summary: dict[str, Any], scores: list[IntentScore], model: s
         f"({summary['task_success_rate']:.0%}) |",
         f"| Constraint violations | **{summary['constraint_violations']}** |",
         f"| Avg tool calls / intent | {summary['avg_tool_calls']} |",
+        f"| Turns repaired by the server | {summary['repaired']} |",
         f"| Avg turns / intent | {summary['avg_turns']} |",
         f"| Avg latency | {summary['avg_latency_ms'] / 1000:.1f}s |",
         f"| p95 latency | {summary['p95_latency_ms'] / 1000:.1f}s |",

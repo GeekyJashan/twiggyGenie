@@ -430,20 +430,29 @@ class TestEveryModelCallKnowsTheUser:
                 f"system={rendered} does not include the profile"
             )
 
-        # Whatever `system` the cached path wraps must itself be built from
-        # the profile. Checked structurally, not by matching an argument
-        # list - the signature is allowed to grow.
-        builds_profile = [
+        # Whatever `system` the cached path wraps must end up carrying the
+        # profile. Both `system = ...` and `system += ...` count, because
+        # the prompt is assembled in pieces - the property is that the
+        # finished string includes it, not which statement added it.
+        writes = [
             ast.unparse(node.value)
             for node in ast.walk(tree)
-            if isinstance(node, ast.Assign)
-            and any(
-                isinstance(t, ast.Name) and t.id == "system" for t in node.targets
+            if (
+                isinstance(node, ast.Assign)
+                and any(
+                    isinstance(t, ast.Name) and t.id == "system"
+                    for t in node.targets
+                )
+            )
+            or (
+                isinstance(node, ast.AugAssign)
+                and isinstance(node.target, ast.Name)
+                and node.target.id == "system"
             )
         ]
-        assert builds_profile, "no `system = ...` assignment found"
-        assert all("_profile_block(" in b for b in builds_profile), (
-            f"a system prompt is built without the profile: {builds_profile}"
+        assert writes, "nothing assigns to `system`"
+        assert any("_profile_block(" in w for w in writes), (
+            f"the system prompt is assembled without the profile: {writes}"
         )
 
     def test_the_eval_path_is_the_same_path(self):

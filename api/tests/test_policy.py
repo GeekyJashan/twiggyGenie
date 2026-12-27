@@ -1043,3 +1043,67 @@ class TestAmbiguousAllergenWords:
         block = _profile_block(user, frozenset({"peanut"}), frozenset())
         assert "on their own allergen list" in block
         assert "might mean" not in block
+
+
+class TestSwapIsOptional:
+    """Swap chips are a feature, not a default.
+
+    The runner-up sentence was generated on *every* reply, and output tokens
+    are produced serially - so it was latency every user paid for a feature
+    most never used. The behaviour is good and is kept; only the default
+    changed.
+    """
+
+    def test_off_by_default(self):
+        from app.config import Settings
+
+        assert Settings().enable_swap is False
+
+    def test_the_base_prompt_no_longer_demands_a_runner_up(self):
+        from app.agent.prompts import SYSTEM_PROMPT
+
+        assert "Runner-up" not in SYSTEM_PROMPT
+        assert "Always offer one alternative" not in SYSTEM_PROMPT
+        assert "mention the runner-up" not in SYSTEM_PROMPT
+
+    def test_the_swap_prompt_still_exists_for_when_it_is_on(self):
+        from app.agent.prompts import SWAP_PROMPT
+
+        assert "Runner-up" in SWAP_PROMPT
+        assert "confirm_discard=true" in SWAP_PROMPT
+
+    def test_turning_it_off_costs_no_tokens(self):
+        """The point of the flag: the text is absent, not merely ignored."""
+        from app.agent.prompts import SWAP_PROMPT, SYSTEM_PROMPT
+
+        assert SWAP_PROMPT not in SYSTEM_PROMPT
+        assert len(SWAP_PROMPT) > 200, "a real saving, not a token gesture"
+
+    def test_the_prompt_is_only_assembled_when_enabled(self):
+        import inspect
+
+        from app.agent import genie
+
+        source = inspect.getsource(genie)
+        assert "if settings.enable_swap:" in source
+        assert "system += SWAP_PROMPT" in source
+
+    def test_the_swap_completion_path_is_gated_too(self):
+        """Leaving the clear-and-retry armed while the prompt is gone would
+        be a path nothing exercises and nothing tests."""
+        import inspect
+
+        from app.agent import genie
+
+        source = inspect.getsource(genie)
+        start = source.index("discard_ok = (")
+        assert "settings.enable_swap" in source[start:start + 200]
+
+    def test_health_publishes_the_flag(self):
+        """The web app reads it from here, so the two halves cannot
+        disagree about whether the feature is on."""
+        import inspect
+
+        from app import main
+
+        assert '"enable_swap": settings.enable_swap' in inspect.getsource(main)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from functools import lru_cache
 from typing import ClassVar
 
@@ -32,6 +34,16 @@ class Settings(BaseSettings):
     # Where the model is served from. "anthropic" is the first-party API;
     # "bedrock" routes the same Claude models through AWS Bedrock, which is
     # what the eval runs use so they do not spend first-party credit.
+    #: Dial our own /mcp over loopback instead of the public URL. Without
+    #: it every tool call leaves the container, crosses the load balancer and
+    #: comes back - a TLS handshake and two hops to reach a socket already
+    #: listening in the same process. The port is read from $PORT at runtime
+    #: rather than configured, because guessing it wrong would fail every
+    #: tool call.
+    loopback_mcp: bool = False
+    #: Explicit override, mainly for tests that run the API on a known port.
+    internal_base_url: str = ""
+
     model_provider: str = "anthropic"
     #: A Bedrock API key (the "bedrock-api-key-..." bearer form). The SDK
     #: reads AWS_BEARER_TOKEN_BEDROCK, which app/agent/provider.py sets from
@@ -122,6 +134,21 @@ class Settings(BaseSettings):
                 "Use 'anthropic' or 'bedrock'."
             )
         return name
+
+    @property
+    def agent_mcp_base_url(self) -> str:
+        """The URL Genie's MCP client should dial.
+
+        Loopback when one is configured, the public URL otherwise. Either way
+        it is a real Streamable HTTP MCP client with a real bearer token, so
+        the property that matters - the MCP surface is exercised on every
+        chat turn - is unchanged. Only the number of network hops differs.
+        """
+        if self.internal_base_url:
+            return self.internal_base_url.rstrip("/")
+        if self.loopback_mcp:
+            return f"http://127.0.0.1:{os.environ.get('PORT', '8000')}"
+        return self.public_base_url.rstrip("/")
 
     @property
     def cors_origin_list(self) -> list[str]:

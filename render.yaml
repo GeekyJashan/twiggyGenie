@@ -34,6 +34,8 @@ services:
         sync: false          # the deployed web origin
       - key: PUBLIC_BASE_URL
         sync: false          # this service's own URL - Genie dials its own /mcp
+      - key: LOOPBACK_MCP
+        value: "true"        # Genie's own MCP calls skip the public round trip
 
   - type: web
     name: twiggy-web

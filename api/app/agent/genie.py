@@ -356,7 +356,7 @@ async def _has_live_confirmation(user: User) -> bool:
     preview_order creates and what place_order demands, so its absence means
     the question has nothing behind it.
     """
-    async with session_scope() as session:
+    async with SessionLocal() as session:
         return bool(await order_service.live_confirmation(session, user))
 
 

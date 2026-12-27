@@ -865,3 +865,35 @@ class TestUnbackedOfferRepair:
         from app.agent.genie import TurnResult
 
         assert TurnResult().repaired is False
+
+    def test_every_global_the_repair_touches_actually_exists(self):
+        """The test this class was missing.
+
+        The first version of _has_live_confirmation called `session_scope()`,
+        which does not exist in this module - the helper is `SessionLocal`.
+        Every structural test above still passed, because they match source
+        text, and `import app.agent.genie` passed too, because a NameError
+        on a global fires at call time. It reached production and every
+        reply became "Something went wrong: name 'session_scope' is not
+        defined".
+
+        So: resolve the names rather than reading them.
+        """
+        import builtins
+
+        from app.agent import genie
+
+        for fn in (genie._has_live_confirmation, genie.Genie._agent_loop):
+            unresolved = [
+                name
+                for name in fn.__code__.co_names
+                if name not in genie.__dict__
+                and not hasattr(builtins, name)
+            ]
+            # Attribute names land in co_names too (`.append`, `.content`),
+            # so only flag the ones that look like module-level callables.
+            suspicious = [
+                n for n in unresolved
+                if n.endswith(("_scope", "Local", "_service")) or n.isupper()
+            ]
+            assert not suspicious, f"{fn.__qualname__} references {suspicious}"

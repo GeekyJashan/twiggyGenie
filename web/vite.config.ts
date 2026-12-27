@@ -11,6 +11,9 @@ export default defineConfig({
     proxy: {
       "/api": { target: API, changeOrigin: true },
       "/mcp": { target: API, changeOrigin: true },
+      // The feature-flag fetch lives here; without it dev silently falls
+      // back to every flag off and the UI differs from production.
+      "/health": { target: API, changeOrigin: true },
     },
   },
 });

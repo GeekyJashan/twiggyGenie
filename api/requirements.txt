@@ -6,7 +6,10 @@ pydantic>=2.12
 pydantic-settings>=2.7
 python-dotenv>=1.0
 mcp>=2.4
-anthropic>=2.25
+# The bedrock extra pulls boto3/botocore, which the SDK needs to parse
+# Bedrock event streams. Without it every streaming turn fails with
+# "No module named botocore" - and every chat turn streams.
+anthropic[bedrock]>=2.25
 httpx>=0.28
 argon2-cffi>=23.1
 sse-starlette>=2.1

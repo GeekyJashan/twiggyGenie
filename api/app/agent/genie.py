@@ -269,8 +269,11 @@ def _profile_block(
     ``get_profile`` was the first tool call on almost every turn, and it cost
     a full agent iteration to make: one model round trip to decide to call
     it, one HTTP round trip to answer it, and another to use the answer.
-    Measured against production, the tool alone is ~300ms of server work and
-    the iteration around it is a second or more.
+    Measured against production with INJECT_PROFILE=false, paired per intent
+    over 40 intents: the round trip costs +0.93 tool calls and **+0.77s**
+    (95% CI 0.13-1.42s), plus 5,478 input tokens for the extra iteration's
+    re-sent prefix. An earlier version of this docstring said "a second or
+    more"; the measurement came in under that.
 
     The server already holds this row - ``_turn_context`` loaded it to read
     the cart - so sending it in the system prompt removes the round trip

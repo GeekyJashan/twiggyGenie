@@ -681,13 +681,56 @@ wrong would fail every tool call. It is still a real Streamable HTTP MCP
 client with a real bearer token, so the property that matters — the MCP
 surface is exercised on every chat turn — is unchanged.
 
-**Profile injection — probably larger, never measured.** `get_profile` was
-the first tool call on almost every turn, and it cost a whole iteration:
-one model call to decide to fetch, one HTTP round trip, one more model call
-to use the answer. The server already held that row — `_turn_context` loads
-it to read the cart — so it now goes into the system prompt instead. The
-tool remains for external clients, which have no system prompt. Plausibly
-1–2.5s; no end-to-end measurement, so it stays labelled a hypothesis.
+**Profile injection — measured, and smaller than the guess.**
+`get_profile` was the first tool call on almost every turn, and it cost a
+whole iteration: one model call to decide to fetch, one HTTP round trip,
+one more model call to use the answer. The server already held that row —
+`_turn_context` loads it to read the cart — so it now goes into the system
+prompt instead. The tool remains for external clients, which have no
+system prompt.
+
+This paragraph used to end "plausibly 1–2.5s; no end-to-end measurement, so
+it stays labelled a hypothesis." `INJECT_PROFILE` exists to settle that, and
+the answer is **below the range that was guessed**. Forty intents against
+production with the flag off, paired per intent against the same 40 with it
+on and every other setting held:
+
+| | injection on | injection off |
+|---|---|---|
+| Avg tool calls / intent | 1.80 | **2.73** |
+| Avg latency | 9.12s | **9.89s** |
+| Avg output tokens | 413 | **364** |
+| Avg input tokens | 20,979 | **26,457** |
+| Cost / 40-intent run | $0.92 | **$1.13** |
+| Task success | 38.5/40 | 38/40 |
+
+Paired per-intent, n=40:
+
+| | Delta | 95% CI | t |
+|---|---|---|---|
+| Tool calls | **+0.93** | +0.69 to +1.16 | 8.11 |
+| Latency | **+0.77s** | +0.13 to +1.42 | 2.43 |
+| Input tokens | **+5,478** | +3,022 to +7,934 | 4.51 |
+| Output tokens | **−49** | −75 to −23 | −3.79 |
+
+The tool-call prediction was exact: +0.93 calls is the one `get_profile`
+call, restored. The *time* was over-claimed. 0.77s is real and significant,
+but the guess of 1–2.5s sat entirely above the measured mean and the
+interval's lower bound is 0.13s. It remains the largest confirmed
+agent-level win here and it is still smaller than loopback MCP.
+
+The input-token cost is the mechanism made visible: an extra iteration
+re-sends the whole cached prefix, so 5,478 tokens of prompt buy one row the
+server already had in memory. Cost per run rises 23%.
+
+One result is unexplained. Output tokens *fell* by 49 when injection was
+turned off, significantly. Nothing in the change predicts that, and a
+plausible-sounding story about shorter deliberation would be exactly the
+kind of unverified claim this section was rewritten to remove. It is
+recorded and left open.
+
+Task success did not move: 38/40 against a 37–39 spread over six prior
+runs. The optimisation buys latency and costs no measured quality.
 
 **Prompt caching — not measured.** The system prompt and all 13 tool
 schemas, roughly 4k tokens, were re-sent uncached on every iteration at a

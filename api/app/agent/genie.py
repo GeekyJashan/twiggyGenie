@@ -324,6 +324,41 @@ def _tools_for_turn(
 
 
 
+#: Characters of a tool result the model is given. Tool results live in the
+#: message list, not the cached prefix, so they are re-sent on every
+#: iteration - an unbounded one is paid for repeatedly.
+MODEL_RESULT_LIMIT = 4000
+
+
+def _for_model(payload: str) -> str:
+    """A bounded copy of a tool result, honest about being bounded.
+
+    The cut used to be a bare slice, which handed the model JSON ending
+    mid-key - `search_restaurants(limit=8)` returns 9,154 characters, so
+    more than half of it vanished with nothing to say it had. The model
+    cannot tell a short list from a truncated one, so it would describe
+    five restaurants as though they were all of them.
+
+    Cutting on a line boundary and saying so leaves it malformed but
+    *visibly* malformed, which is the difference between the model guessing
+    and the model knowing.
+    """
+    if len(payload) <= MODEL_RESULT_LIMIT:
+        return payload
+    head = payload[:MODEL_RESULT_LIMIT]
+    # Back up to the last line break so the cut lands between fields rather
+    # than inside a string literal.
+    cut = head.rfind("\n")
+    if cut > MODEL_RESULT_LIMIT // 2:
+        head = head[:cut]
+    dropped = len(payload) - len(head)
+    return (
+        f"{head}\n\n[... {dropped} more characters were not shown. This "
+        "result is incomplete - there are more items than you can see here. "
+        "Do not describe this as the full list.]"
+    )
+
+
 def _root_cause(exc: BaseException) -> str:
     """The error a human can act on, not the plumbing that carried it.
 
@@ -633,7 +668,7 @@ class Genie:
                     {
                         "type": "tool_result",
                         "tool_use_id": block.id,
-                        "content": record["result"],
+                        "content": _for_model(record["result"]),
                         "is_error": not record["ok"],
                     }
                 )
@@ -760,7 +795,9 @@ class Genie:
             "name": block.name,
             "input": {k: v for k, v in arguments.items() if k != "idempotency_key"},
             "ok": not is_error,
-            "result": payload[:4000],
+            # Full text. The browser renders this, and bytes to a browser
+            # are free; only the model's copy is budgeted, below.
+            "result": payload,
             "latency_ms": int((time.perf_counter() - started) * 1000),
         }
 

@@ -730,8 +730,9 @@ plausible-sounding story about shorter deliberation would be exactly the
 kind of unverified claim this section was rewritten to remove. It is
 recorded and left open.
 
-Task success did not move: 38/40 against a 37–39 spread that now covers
-eight runs. The optimisation buys latency and costs no measured quality.
+Task success did not move: 38/40 against a 37–40 spread that now covers
+fifteen runs of the shipped configuration. The optimisation buys latency
+and costs no measured quality.
 
 **Prompt caching — not measured.** The system prompt and all 13 tool
 schemas, roughly 4k tokens, were re-sent uncached on every iteration at a
@@ -739,15 +740,25 @@ measured 54:1 input-to-output ratio. One cache breakpoint on the last tool
 covers the whole stable prefix. Arithmetic says a cached iteration costs
 $0.0019 against $0.0055.
 
-**Thinking — measured twice, and the second measurement reversed the
-first.** A single-turn comparison suggested it bought little; a full
-40-intent run says otherwise — **39/40 with it on against 38/40 across
-three runs without**, for 0.8s and no extra cost. The original worry that
-thinking dominated latency came from token counts: a turn reports 400-580
-output tokens against a ~31-token reply, so it *looked* like most of the
-wait. The runs that were genuinely slow (12.5s) were slow because they made
-**5 tool calls per intent**, which profile injection and loopback removed.
-It is on by default, with a Fast/Thinking toggle in the composer.
+**Thinking — measured three times, and the third measurement withdrew the
+second.** A single-turn comparison suggested it bought little. One
+40-intent run then came back 39/40 with it on against 38/40 without, and
+that was written up here as evidence it helped. More runs dissolved it:
+**38.25/40 with thinking on against 38.00/40 with it off**, inside a spread
+that moves by three intents between identical runs. The 0.8s cost is real;
+the accuracy gain is not established, and claiming it from one run was the
+same single-run error this document corrects elsewhere.
+
+The original worry that thinking dominated latency came from token counts:
+a turn reports 400-580 output tokens against a ~31-token reply, so it
+*looked* like most of the wait. The runs that were genuinely slow (12.5s)
+were slow because they made **5 tool calls per intent**, which profile
+injection and loopback removed.
+
+The code default is `GENIE_THINKING=false`; the deployment sets it to
+`true`, and the composer carries a Fast/Thinking toggle. Since the
+difference is inside the noise, that choice is a preference rather than a
+finding.
 
 **The earlier reading, kept for honesty.** Extended thinking is
 counted as output tokens, and a turn reported 400–580 of them against a

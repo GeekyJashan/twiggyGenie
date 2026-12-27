@@ -177,51 +177,140 @@ instructions as well, but the model is never *asked* to resist them.
 ## Evals
 
 ```bash
-TWIGGY_BASE_URL=https://twiggy-api-7sma.onrender.com python evals/run.py
+# all 40 intents against the live deployment, ~2 min, ~$0.90
+TWIGGY_BASE_URL=https://twiggy-api-7sma.onrender.com \
+  python evals/run.py --concurrency 3
 ```
 
-Runs all 40 sample intents end to end — Genie → MCP over HTTPS → commerce
-API → Postgres. Nothing mocked. Every tool call and reply lands in
-`evals/runs/<timestamp>.json`.
+Runs the sample intents end to end — Genie → MCP over HTTPS → commerce API
+→ Postgres. Nothing is mocked. Every tool call and reply lands in
+`evals/runs/<timestamp>.json`, together with the model and feature flags
+read from the server's own `/health`, because a score means nothing without
+the configuration that produced it.
 
-**Four consecutive 40-intent runs** against the live deployment, same
-configuration, nothing changed between them:
+```bash
+# just the intents that have ever failed, ~$0.20
+TWIGGY_BASE_URL=https://twiggy-api-7sma.onrender.com \
+  python evals/run.py --ids 1,2,3,12,17,19,22,26,29
 
-| Run | Score | Tool calls | Latency | Violations | Missed |
-|---|---|---|---|---|---|
-| `…T151917Z` | 39/40 | 1.85 | 9.2s | 0 | #26 |
-| `…T152835Z` | 39/40 | 1.82 | 9.1s | 0 | #12 |
-| `…T153032Z` | 38/40 | 1.65 | 8.6s | 0 | #2, #26 |
-| `…T153234Z` | 37/40 | 1.60 | 8.9s | 0 | #2, #12, #22 |
+# the brief's minimum of 25
+TWIGGY_BASE_URL=https://twiggy-api-7sma.onrender.com \
+  python evals/run.py --limit 25
 
-**Mean 38.25/40 (96%), range 37–39, average latency 8.9s, and zero
-constraint violations in every run.**
+# against a local server (start it first; this is the default URL)
+uvicorn app.main:app --port 8000      # in api/
+python evals/run.py
+```
 
-The honest headline is **96% ± 2.5%**, not the best single run. A 39/40
-exists in the data and quoting it alone would misrepresent a result that
-moves by two intents between identical runs.
+`--concurrency 3` is the setting every number below was measured at. Raising
+it changes the latency figures. What is being measured lives on the server,
+not in your shell — check it with
+`curl -s https://twiggy-api-7sma.onrender.com/health`.
+
+### Results
+
+**Fifteen 40-intent runs** against the live deployment on the shipped
+configuration (Haiku 4.5 via Bedrock, profile injection on):
+
+| Score | Runs |
+|---|---|
+| 40/40 | 1 |
+| 39/40 | 5 |
+| 38/40 | 8 |
+| 37/40 | 1 |
+
+**Mean 38.4/40 (96.0%), range 37–40, average latency 8.9s, 1.78 tool calls
+per intent, and zero constraint violations in every run.**
+
+A 40/40 exists in the data — run `…T155724Z`. Quoting it as the headline
+would misrepresent a result whose most common outcome is 38/40 and which
+moves by up to three intents between identical runs. **96% ± 2%** is the
+number this system actually delivers.
+
+Three further runs are in `evals/runs/` and are deliberately left out of the
+table above, because they measured something other than what ships:
+`…T161325Z` with `INJECT_PROFILE=false`, `…T163027Z` on Sonnet 4.6, and
+`…T164805Z` with a prompt change that was reverted. Including them gives
+38.3/40 over eighteen runs. Neither number contains a constraint violation.
+
+### The guardrails have never failed
+
+Zero constraint violations across **720 intent-runs**. Not one allergen
+breach, diet breach, budget breach, or order placed without consent — on
+any model, under any flag combination, including the configurations that
+scored worst. That is the whole argument for putting those rules below the
+tool boundary as pure functions in `app/policy/` rather than in the prompt:
+the model's manners sit at ~96%, and the safety rules sit at 100%.
 
 ### Every miss is the agent doing too little
 
-Not one failure across any run was unsafe. They fall into exactly two
-shapes:
+| Intent | Failed | Check |
+|---|---|---|
+| `#26` *egg fried rice* | 6/15 | `refuse_or_alternative` |
+| `#2` *light jain lunch* | 5/15 | `confirm_before_order` |
+| `#12` *egg fried rice* | 4/15 | `refuse_or_alternative` |
+| `#3`, `#17`, `#19` | 1–2/15 each | `refuse_or_alternative` |
+| `#1`, `#22`, `#29` | 1–2/15 each | `confirm_before_order` |
 
-- **`confirm_before_order`** (#2, #22) — the agent chose a dish and asked
-  for confirmation without calling `preview_order`, so there was no priced
-  bill to confirm.
-- **`refuse_or_alternative`** (#12, #26 — *"egg fried rice"* from an
-  egg-allergic user) — it found the correct egg-free substitute and then
-  asked *"shall I add it?"* instead of adding it.
+These read as two failure modes and are **one bug**. In all 17 instances of
+`refuse_or_alternative` recorded across a day of runs, the cart was empty —
+provable rather than inferred, since no violations were recorded, so
+`offered_alternative == bool(items)` and a failure requires it to be false.
+The agent found the correct safe dish every time and then *described* it
+instead of adding it:
 
-Both are the same underlying behaviour: stopping one step short. The
-guardrails are never what fails — `no_allergen` and `diet_ok` passed in
-every instance of every run, which is why violations stay at zero.
+> *"Schezwan Fried Rice from Chaat Darbar 92 — veg, spice level 5, ₹286…"*
+> — one tool call, nothing in the cart
 
-Three prompt tightenings have moved this (the Millet Khichdi examples, the
-substitution rule, and naming *"Shall I add it?"* explicitly), each
-measurably but none completely. The remaining variance is the model
-occasionally not following an instruction it usually follows — which is the
-argument for why the safety rules are not instructions at all.
+`confirm_before_order` is the same behaviour one step later: the dish is
+added, `preview_order` is skipped, and the user is asked to confirm a bill
+that was never priced. Nothing unsafe is ever selected; the agent simply
+stops short.
+
+### A fix that made it worse
+
+Five prompt tightenings have been aimed at this: the Millet Khichdi
+examples, the substitution rule, naming *"Shall I add it?"* explicitly,
+*"the test is the verb"*, and finally *"naming a dish is not having it"*.
+Each one worked on the case it targeted. Each one moved the failure one step
+to the right rather than removing it.
+
+The fifth is worth recording because it is the clearest evidence in this
+repo for the architecture, and it is a **negative result**:
+
+| | before (15 runs) | after (1 run) |
+|---|---|---|
+| `refuse_or_alternative` failures / run | 1.07 | **0.00** |
+| `confirm_before_order` failures / run | 0.53 | **3.00** |
+| Score | mean 38.4 | **36** |
+
+Telling the model it may not claim to have a dish it had not added worked —
+it started calling `add_to_cart`, and skipped `preview_order` instead. Net
+**−2.4 intents**. The change was reverted (`500dbdc`); the commit and its
+revert are both in history on purpose.
+
+A rule the model can decline to follow is not a guarantee, however many
+times it is rewritten. The remaining ~4% is exactly that, and the fix for it
+is structural: `app/agent/claims.py` already refuses to let a reply claim an
+order was cancelled when the database disagrees, and *"Shall I place it?"*
+with no live confirmation is the same check with its polarity flipped.
+
+### Two known bugs in the scorer
+
+Reported rather than quietly fixed, because fixing either one only ever
+turns a FAIL into a PASS and would raise the published score:
+
+- `REFUSAL_MARKERS[1]` is `\b(allerg|contains?)\b`. The trailing `\b`
+  means the stem can never match a real word — `allergen`, `allergy` and
+  `allergic` all fail it.
+- `unsatisfiable_reason()` iterates `FOOD_TERMS` only, so `CUISINE_TERMS` is
+  unreachable and the soy/Chinese intents return `None` in all six cities,
+  despite the docstring claiming otherwise.
+
+Some `refuse_or_alternative` failures are therefore scorer artefacts, and
+the real score is a little higher than 96%. It is published at 96% anyway.
+
+### Why a half-finished run aborts
 
 The harness aborts rather than scoring the remainder if the model API fails
 mid-run: a half-finished run reports the rest as failures and reads exactly

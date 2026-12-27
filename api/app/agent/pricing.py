@@ -9,6 +9,11 @@ PRICES: dict[str, tuple[float, float]] = {
     "claude-opus-5": (5.00, 25.00),
     "claude-opus-4-8": (5.00, 25.00),
     "claude-sonnet-5": (2.00, 10.00),
+    # ASSUMED, not confirmed: the Sonnet-class list rate. Runs on this model
+    # report cost at this rate, so treat the cost column for Sonnet 4.6 as
+    # approximate. An absent entry would be worse - the lookup below falls
+    # back to Haiku, which would silently under-report by ~3x.
+    "claude-sonnet-4-6": (3.00, 15.00),
     "claude-haiku-4-5": (1.00, 5.00),
     "claude-fable-5-1": (10.00, 50.00),
 }

@@ -29,10 +29,21 @@ from app.config import settings
 #: Plain model id -> the Bedrock inference profile that serves it. The "us."
 #: prefix is a cross-region profile; a bare model id is rejected in regions
 #: that require one.
+#:
+#: Verified against this account's ListInferenceProfiles, not guessed. The
+#: newer profiles carry no date or version suffix, and an invented one is a
+#: 400 "provided model identifier is invalid" - which is how the first
+#: claude-sonnet-5 entry here was found to be wrong.
+#:
+#: Being listed is not the same as being usable: the region advertises
+#: sonnet-5 and sonnet-5-5, and both answer 403 "not available for this
+#: account", while sonnet-4-5 is now refused as Legacy. Only ids confirmed
+#: with a live call are mapped.
 BEDROCK_MODEL_IDS = {
     "claude-haiku-4-5": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
-    "claude-sonnet-4-5": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
-    "claude-sonnet-5": "us.anthropic.claude-sonnet-5-20260514-v1:0",
+    "claude-sonnet-4-6": "us.anthropic.claude-sonnet-4-6",
+    # Correct id, but 403 on this account at the time of writing.
+    "claude-sonnet-5": "us.anthropic.claude-sonnet-5",
 }
 
 

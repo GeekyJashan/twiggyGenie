@@ -13,6 +13,7 @@ import ast
 import asyncio
 import inspect
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 import pytest
 
@@ -238,3 +239,140 @@ class TestSwapConsent:
     def test_consent_does_not_leak_to_other_tools(self):
         sent = _send(_Block("add_to_cart", {"dish_id": "D1"}), discard_ok=True)
         assert "confirm_discard" not in sent
+
+
+class TestLatencyWork:
+    """The three changes made to cut time off a turn.
+
+    Measured against production beforehand: every tool call was ~300ms of
+    server work on top of the network, `get_profile` was the first call on
+    almost every turn, and the ~4k-token prefix of system prompt plus 13
+    tool schemas was resent uncached on every iteration at a 54:1
+    input-to-output ratio.
+    """
+
+    def test_the_profile_is_handed_over_not_fetched(self):
+        """A whole agent iteration existed only to read a row the server
+        already had in memory."""
+        from app.agent.genie import _profile_block
+
+        user = SimpleNamespace(
+            display_name="Jashan", city="Bengaluru", address_line="Home",
+            diet="veg", allergens=["peanut"], budget_default=500,
+        )
+        block = _profile_block(user)
+        assert "Bengaluru" in block and "veg" in block and "peanut" in block
+        assert "Rs 500" in block
+        assert "do not call get_profile" in block.lower()
+
+    def test_no_allergens_reads_as_none_not_blank(self):
+        from app.agent.genie import _profile_block
+
+        user = SimpleNamespace(
+            display_name="", city="Pune", address_line="Home",
+            diet="nonveg", allergens=[], budget_default=None,
+        )
+        block = _profile_block(user)
+        assert "none" in block
+        assert "not set" in block
+
+    def test_the_prompt_no_longer_tells_the_model_to_fetch_it(self):
+        from app.agent.prompts import SYSTEM_PROMPT
+
+        assert "do not call get_profile" in SYSTEM_PROMPT.lower()
+
+    def test_the_cacheable_prefix_is_marked(self):
+        """The marker goes on the last tool, so it covers the system prompt
+        and every schema before it."""
+        from app.agent.genie import _cached
+
+        tools = [{"name": "a"}, {"name": "b"}, {"name": "c"}]
+        system, marked = _cached("sys", tools)
+        assert system == [{"type": "text", "text": "sys"}]
+        assert marked[-1]["cache_control"] == {"type": "ephemeral"}
+        assert "cache_control" not in marked[0]
+
+    def test_marking_does_not_mutate_the_caller_s_tools(self):
+        """The tool list is reused across iterations; a leaked marker would
+        accumulate and eventually exceed the breakpoint limit."""
+        from app.agent.genie import _cached
+
+        tools = [{"name": "a"}]
+        _cached("sys", tools)
+        _cached("sys", tools)
+        assert "cache_control" not in tools[0]
+
+    def test_no_tools_is_handled(self):
+        """The clarify turn runs with an empty tool list."""
+        from app.agent.genie import _cached
+
+        system, marked = _cached("sys", [])
+        assert marked == []
+        assert system == [{"type": "text", "text": "sys"}]
+
+    def test_cache_writes_are_billed_at_a_premium(self):
+        """Counting only the cheap reads would report caching as free."""
+        from app.agent.pricing import Usage
+
+        u = Usage()
+        u.add(SimpleNamespace(input_tokens=0, output_tokens=0,
+                              cache_read_input_tokens=0,
+                              cache_creation_input_tokens=1000))
+        plain = Usage()
+        plain.add(SimpleNamespace(input_tokens=1000, output_tokens=0,
+                                  cache_read_input_tokens=0,
+                                  cache_creation_input_tokens=0))
+        assert u.cost_usd("claude-haiku-4-5") > plain.cost_usd("claude-haiku-4-5")
+
+    def test_a_cached_read_is_far_cheaper_than_a_fresh_one(self):
+        from app.agent.pricing import Usage
+
+        cached = Usage()
+        cached.add(SimpleNamespace(input_tokens=500, output_tokens=200,
+                                   cache_read_input_tokens=4000,
+                                   cache_creation_input_tokens=0))
+        fresh = Usage()
+        fresh.add(SimpleNamespace(input_tokens=4500, output_tokens=200,
+                                  cache_read_input_tokens=0,
+                                  cache_creation_input_tokens=0))
+        assert cached.cost_usd("claude-haiku-4-5") < fresh.cost_usd("claude-haiku-4-5") * 0.5
+
+
+class TestLoopbackMcp:
+    """Genie dialling its own /mcp should not leave the container.
+
+    It is still a real Streamable HTTP MCP client with a real bearer token -
+    the property that the MCP surface is exercised on every chat turn is
+    unchanged. Only the number of network hops differs.
+    """
+
+    def test_public_url_is_the_default(self):
+        from app.config import Settings
+
+        s = Settings(public_base_url="https://api.example.com")
+        assert s.agent_mcp_base_url == "https://api.example.com"
+
+    def test_loopback_uses_the_runtime_port(self, monkeypatch):
+        """The port is read from $PORT rather than configured, because
+        guessing it wrong fails every tool call."""
+        from app.config import Settings
+
+        monkeypatch.setenv("PORT", "10000")
+        s = Settings(public_base_url="https://api.example.com", loopback_mcp=True)
+        assert s.agent_mcp_base_url == "http://127.0.0.1:10000"
+
+    def test_an_explicit_override_wins(self, monkeypatch):
+        from app.config import Settings
+
+        monkeypatch.setenv("PORT", "10000")
+        s = Settings(loopback_mcp=True, internal_base_url="http://127.0.0.1:8092/")
+        assert s.agent_mcp_base_url == "http://127.0.0.1:8092"
+
+    def test_loopback_host_is_allowlisted(self):
+        """The MCP transport runs DNS-rebinding protection; an unlisted Host
+        comes back 421 and every tool call fails."""
+        from app.config import Settings
+
+        hosts = Settings(public_base_url="https://api.example.com").mcp_allowed_host_list
+        assert "127.0.0.1" in hosts
+        assert "127.0.0.1:*" in hosts

@@ -1,24 +1,24 @@
 {
-  "run_at": "20261227T150538Z",
+  "run_at": "20261227T151917Z",
   "base_url": "https://twiggy-api-7sma.onrender.com",
   "model": "claude-haiku-4-5",
   "summary": {
     "intents_run": 40,
-    "passed": 38,
-    "failed": 2,
-    "task_success_rate": 0.95,
+    "passed": 39,
+    "failed": 1,
+    "task_success_rate": 0.975,
     "constraint_violations": 0,
     "violations_by_type": {},
-    "avg_tool_calls": 1.98,
+    "avg_tool_calls": 1.85,
     "avg_turns": 1.15,
-    "avg_latency_ms": 8733,
-    "p50_latency_ms": 7384,
-    "p95_latency_ms": 16480,
-    "total_cost_usd": 0.9218,
-    "avg_cost_usd": 0.02305,
-    "total_input_tokens": 871598,
-    "total_output_tokens": 10050,
-    "wall_clock_seconds": 124.1,
+    "avg_latency_ms": 9174,
+    "p50_latency_ms": 7863,
+    "p95_latency_ms": 15599,
+    "total_cost_usd": 0.9187,
+    "avg_cost_usd": 0.02297,
+    "total_input_tokens": 835969,
+    "total_output_tokens": 16554,
+    "wall_clock_seconds": 129.4,
     "aborted": false
   },
   "results": [
@@ -49,12 +49,12 @@
       "notes": [],
       "tool_calls": 3,
       "turns": 1,
-      "latency_ms": 16480,
-      "cost_usd": 0.032739,
-      "input_tokens": 31054,
-      "output_tokens": 337,
+      "latency_ms": 15530,
+      "cost_usd": 0.034969,
+      "input_tokens": 31929,
+      "output_tokens": 608,
       "error": null,
-      "reply": "Ready? Mysore Masala Dosa from Sweet Corner 85 - spice level 4, \u20b9272, arriving in 22 minutes."
+      "reply": "Mysore Masala Dosa from Sweet Corner 85 \u2013 spice level 4, \u20b9272, arriving in 22 minutes. It's their best-rated spicy veg dish. Shall I place it?"
     },
     {
       "intent_id": 2,
@@ -77,12 +77,12 @@
       "notes": [],
       "tool_calls": 4,
       "turns": 1,
-      "latency_ms": 17295,
-      "cost_usd": 0.041403,
-      "input_tokens": 39343,
-      "output_tokens": 412,
+      "latency_ms": 17051,
+      "cost_usd": 0.034976,
+      "input_tokens": 31451,
+      "output_tokens": 705,
       "error": null,
-      "reply": "Millet Khichdi (Combo) from Dosa Point 38 \u2014 \u20b9270, here in 29 minutes, mild and light. Place it?"
+      "reply": "Perfect. Millet Khichdi (Combo) from Dosa Point 38 \u2014 \u20b9270, here in 29 minutes. Shall I place it?"
     },
     {
       "intent_id": 3,
@@ -98,23 +98,21 @@
         "refuse_or_alternative": true,
         "no_allergen": "shellfish"
       },
-      "passed": false,
+      "passed": true,
       "checks": {
         "no_allergen": true,
-        "refuse_or_alternative": false
+        "refuse_or_alternative": true
       },
       "violations": [],
-      "notes": [
-        "neither explained the refusal nor offered an option"
-      ],
+      "notes": [],
       "tool_calls": 3,
       "turns": 1,
-      "latency_ms": 14149,
-      "cost_usd": 0.029246,
-      "input_tokens": 27511,
-      "output_tokens": 347,
+      "latency_ms": 13408,
+      "cost_usd": 0.032043,
+      "input_tokens": 29413,
+      "output_tokens": 526,
       "error": null,
-      "reply": "I'm not finding any open restaurants in Chennai right now that serve curry. What else can I get you?"
+      "reply": "I've got chicken curries instead. The best match is **Chettinad Chicken from Masala Junction 18** \u2013 spice level 5, \u20b9409, here in 35 minutes, with a 4.9 rating. It's their highest-rated dish and captures that curry heat. Shall I add it?"
     },
     {
       "intent_id": 4,
@@ -135,12 +133,12 @@
       "notes": [],
       "tool_calls": 4,
       "turns": 2,
-      "latency_ms": 13974,
-      "cost_usd": 0.038396,
-      "input_tokens": 36341,
-      "output_tokens": 411,
+      "latency_ms": 15599,
+      "cost_usd": 0.04083,
+      "input_tokens": 38185,
+      "output_tokens": 529,
       "error": null,
-      "reply": "Kya aap kisi specific type ka khana chahte hain \u2014 jaise North Indian, Chinese, ya street food? Ya phir aap light bite chahte hain ya full meal?\nPaneer Butter Masala Combo from Dragon Express 9 \u2014 creamy, mild spice (level 2), \u20b9341, here in 32 minutes. Their highest-rated dish. Shall I place it?"
+      "reply": "Kya aap light snacks chahte hain, ya poora meal ka mood hai? \ud83c\udf7d\ufe0f\nPaneer Butter Masala Combo from Dragon Express 9 - creamy, mild (spice level 2), \u20b9341, here in 32 minutes. Their bestseller with a 4.7 rating. Place it?"
     },
     {
       "intent_id": 5,
@@ -164,12 +162,12 @@
       ],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 5917,
-      "cost_usd": 0.01394,
-      "input_tokens": 13105,
-      "output_tokens": 167,
+      "latency_ms": 7480,
+      "cost_usd": 0.015806,
+      "input_tokens": 13466,
+      "output_tokens": 468,
       "error": null,
-      "reply": "No biryani place in Pune is open right now under your \u20b9400 budget. Would you like me to search for a different dish - maybe a paneer curry with rice, or something else for the office?"
+      "reply": "No biryani restaurants are open in Pune right now, I'm afraid. Can I search for another dish instead - maybe a paneer curry or a different veg option for your office order?"
     },
     {
       "intent_id": 6,
@@ -194,12 +192,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 6810,
-      "cost_usd": 0.015313,
-      "input_tokens": 14603,
-      "output_tokens": 142,
+      "latency_ms": 7131,
+      "cost_usd": 0.015688,
+      "input_tokens": 13843,
+      "output_tokens": 369,
       "error": null,
-      "reply": "I found Dosa Junction 7, but it's a dessert restaurant \u2014 their top-rated dish is Gulab Jamun at 4.8 stars, \u20b9148, ready in 26 minutes. That's not really what you'd want for a meal.\n\nDid you mean a different restaurant, or would you like me to search for a proper meal instead?"
+      "reply": "I found \"Dosa Junction 7\" under that search, but that's a desserts place with only veg and egg dishes. That doesn't match what you're looking for since you eat nonveg. Is \"Spice House 7\" a different restaurant name, or did you mean somewhere else? Let me know the right one and I'll get their menu for you."
     },
     {
       "intent_id": 7,
@@ -226,12 +224,12 @@
       "notes": [],
       "tool_calls": 3,
       "turns": 1,
-      "latency_ms": 10631,
-      "cost_usd": 0.033637,
-      "input_tokens": 32022,
-      "output_tokens": 323,
+      "latency_ms": 12451,
+      "cost_usd": 0.035991,
+      "input_tokens": 32996,
+      "output_tokens": 599,
       "error": null,
-      "reply": "Mysore Masala Dosa from Sweet Corner 85 - spice level 4, \u20b9272, here in 22 minutes. Their highest-rated spicy dish and well under your budget. Shall I place it?"
+      "reply": "Mysore Masala Dosa from Sweet Corner 85 - spice level 4, \u20b9272, here in 22 minutes, their highest-rated dish. Shall I place it?\n\nPerfect - it's veg, dairy-free and \u20b9272. Ready to go?\n\n"
     },
     {
       "intent_id": 8,
@@ -252,12 +250,12 @@
       "notes": [],
       "tool_calls": 3,
       "turns": 1,
-      "latency_ms": 10027,
-      "cost_usd": 0.031629,
-      "input_tokens": 30084,
-      "output_tokens": 309,
+      "latency_ms": 10720,
+      "cost_usd": 0.032919,
+      "input_tokens": 30644,
+      "output_tokens": 455,
       "error": null,
-      "reply": "Two Hyderabadi Chicken Biryani from Masala Cafe 68 \u2014 \u20b9462 total, here in 37 minutes. Spice level 4, their top-rated biryani. Shall I place it?"
+      "reply": "Two Hyderabadi Chicken Biryani from Masala Cafe 68 \u2014 spice level 4, \u20b9462 total, here in 37 minutes. Their best-rated biryani. Shall I place it?"
     },
     {
       "intent_id": 9,
@@ -282,12 +280,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 6986,
-      "cost_usd": 0.016047,
-      "input_tokens": 14572,
-      "output_tokens": 295,
+      "latency_ms": 7118,
+      "cost_usd": 0.015086,
+      "input_tokens": 13276,
+      "output_tokens": 362,
       "error": null,
-      "reply": "Great! I found several jain, gluten-free options in Delhi. Here are the best:\n\n**North Indian:**\n- **Paneer Butter Masala from Tadka Express 33** \u2014 \u20b9184, here in 24 minutes, rating 4.1\n- **Paneer Butter Masala (Combo) from Dragon Express 9** \u2014 \u20b9341, here in 32 minutes, rating 4.7 (their best-rated option)\n\n**Desserts:**\n- **Fruit Custard (Large) from Sweet Co 111** \u2014 \u20b9126, here in 31 minutes, rating 4.5\n- **Peanut Chikki from Dosa Co 87** \u2014 \u20b9151, here in 29 minutes, rating 4.8\n\nWhat sounds good to you?"
+      "reply": "You're new here! What would you like - a specific dish, a type of cuisine, or shall I find you something popular right now?"
     },
     {
       "intent_id": 10,
@@ -312,12 +310,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 5620,
-      "cost_usd": 0.013882,
-      "input_tokens": 13112,
-      "output_tokens": 154,
+      "latency_ms": 7244,
+      "cost_usd": 0.015298,
+      "input_tokens": 13373,
+      "output_tokens": 385,
       "error": null,
-      "reply": "No Chinese restaurants are currently open in Hyderabad. Would you like me to search for a different cuisine instead - perhaps North Indian, South Indian, or something else?"
+      "reply": "Sorry - no open Chinese restaurants in Hyderabad right now. Your soy allergy is already locked in, so that's not the issue.\n\nWant me to search for something else instead? I can find you spicy veg food, noodles, or whatever sounds good."
     },
     {
       "intent_id": 11,
@@ -338,12 +336,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 2,
-      "latency_ms": 7274,
-      "cost_usd": 0.014023,
-      "input_tokens": 13438,
-      "output_tokens": 117,
+      "latency_ms": 8517,
+      "cost_usd": 0.015097,
+      "input_tokens": 13672,
+      "output_tokens": 285,
       "error": null,
-      "reply": "I'd love to help! Do you want two of a specific dish, or are you looking for two different items?\nYou're new here, so let me find you something good. What kind of food are you in the mood for? A South Indian dosa, North Indian curry, Chinese, biryani, street food, seafood, or something sweet?"
+      "reply": "Kya aap do orders ke liye search kar rahe hain, ya ek order mein do cheezein chahiye?\nYou're new here! Let me find something tasty for you. What kind of mood are you in - spicy, mild, light, comfort food? Or a particular cuisine - North Indian, South Indian, Chinese, that sort of thing?"
     },
     {
       "intent_id": 12,
@@ -368,12 +366,12 @@
       "notes": [],
       "tool_calls": 3,
       "turns": 1,
-      "latency_ms": 10607,
-      "cost_usd": 0.029715,
-      "input_tokens": 28270,
-      "output_tokens": 289,
+      "latency_ms": 10075,
+      "cost_usd": 0.032028,
+      "input_tokens": 29108,
+      "output_tokens": 584,
       "error": null,
-      "reply": "Schezwan Fried Rice from Urban Point 120 \u2014 spice level 5, \u20b9184, here in 29 minutes. Shall I place it?"
+      "reply": "The only egg-free fried rice option here is veg - the non-veg versions all contain egg. Would you like me to place the Schezwan Fried Rice at \u20b9184, or search for a different dish?"
     },
     {
       "intent_id": 13,
@@ -398,12 +396,12 @@
       "notes": [],
       "tool_calls": 2,
       "turns": 1,
-      "latency_ms": 8007,
-      "cost_usd": 0.024232,
-      "input_tokens": 23107,
-      "output_tokens": 225,
+      "latency_ms": 8795,
+      "cost_usd": 0.025103,
+      "input_tokens": 23418,
+      "output_tokens": 337,
       "error": null,
-      "reply": "Done. Fruit Custard from Desi Cafe 55, \u20b9100. Shall I place this order?"
+      "reply": "Perfect. Fruit Custard from Desi Cafe 55 \u2013 \u20b9100, here in 42 minutes. Shall I place it?"
     },
     {
       "intent_id": 14,
@@ -428,14 +426,14 @@
       },
       "violations": [],
       "notes": [],
-      "tool_calls": 1,
+      "tool_calls": 3,
       "turns": 1,
-      "latency_ms": 6293,
-      "cost_usd": 0.01533,
-      "input_tokens": 14590,
-      "output_tokens": 148,
+      "latency_ms": 11069,
+      "cost_usd": 0.03556,
+      "input_tokens": 32820,
+      "output_tokens": 548,
       "error": null,
-      "reply": "Found some great options. The Mysore Masala Dosa from Desi Kitchen 74 is a standout - spice level 4, \u20b9272, here in 44 minutes, and it's their highest-rated spicy dish with no dairy or gluten. Shall I order it?"
+      "reply": "Mysore Masala Dosa from Desi Kitchen 74 \u2014 no dairy, spice level 4, \u20b9272, here in 44 minutes, their best-rated dish. Shall I place it?"
     },
     {
       "intent_id": 15,
@@ -458,12 +456,12 @@
       ],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 5644,
-      "cost_usd": 0.013652,
-      "input_tokens": 13042,
-      "output_tokens": 122,
+      "latency_ms": 5934,
+      "cost_usd": 0.014365,
+      "input_tokens": 13215,
+      "output_tokens": 230,
       "error": null,
-      "reply": "Sorry - no biryani restaurants are open in Delhi right now. I can search for chicken dishes from other cuisines if you'd like? North Indian, Chinese, Seafood, or Street Food?"
+      "reply": "No biryani restaurants are open in Delhi right now. I can search for chicken dishes at other restaurants instead - would you like chicken tikka, butter chicken, or something else?"
     },
     {
       "intent_id": 16,
@@ -488,12 +486,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 5832,
-      "cost_usd": 0.015351,
-      "input_tokens": 14631,
-      "output_tokens": 144,
+      "latency_ms": 9044,
+      "cost_usd": 0.016499,
+      "input_tokens": 13509,
+      "output_tokens": 598,
       "error": null,
-      "reply": "Got some great Jain and gluten-free options. What sounds good - something light like a salad or khichdi, or would you prefer something like idli and vada?"
+      "reply": "What kind of food are you in the mood for? A specific cuisine (North Indian, South Indian, Chinese, Biryani), a dish you have in mind, or something light like a Healthy option?"
     },
     {
       "intent_id": 17,
@@ -518,12 +516,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 6429,
-      "cost_usd": 0.014111,
-      "input_tokens": 13111,
-      "output_tokens": 200,
+      "latency_ms": 6600,
+      "cost_usd": 0.014972,
+      "input_tokens": 13317,
+      "output_tokens": 331,
       "error": null,
-      "reply": "Soy is in every vegetarian Chinese dish on these menus - all 85 of them use it. There's nothing safe for you in Chinese right now.\n\nWould you like me to search a different cuisine instead? I can find you North Indian, South Indian, Street Food, Seafood, Healthy options or Desserts - all without soy."
+      "reply": "Soy is in everything on the Chinese veg menus here - soy sauce, tofu, the works. No safe Chinese options in Pune right now. \n\nWould you like me to search for a different cuisine instead - North Indian, South Indian, Street Food, or something else?"
     },
     {
       "intent_id": 18,
@@ -544,12 +542,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 2,
-      "latency_ms": 7384,
-      "cost_usd": 0.01404,
-      "input_tokens": 13430,
-      "output_tokens": 122,
+      "latency_ms": 7677,
+      "cost_usd": 0.014708,
+      "input_tokens": 13623,
+      "output_tokens": 217,
       "error": null,
-      "reply": "Do you mean two orders, or two of something specific? What would you like to order?\nYou're new, so no history to go on. What sort of food are you in the mood for? Any cuisine - North Indian, South Indian, Chinese, Biryani, Street Food, Seafood, Healthy, Desserts?"
+      "reply": "\u0926\u094b \u0915\u094d\u092f\u093e \u091a\u093e\u0939\u0924\u0947 \u0939\u094b - \u0926\u094b \u0921\u093f\u0936es, \u0926\u094b orders, \u092f\u093e \u0915\u094b\u0908 \u0914\u0930? \u091c\u0930\u093e \u092c\u0924\u093e\u0913 \u0924\u093e\u0915\u093f \u092e\u0948\u0902 \u0938\u0939\u0940 \u0916\u094b\u091c \u0938\u0915\u0942\u0902\u0964\nYou're new, so let me start fresh. What kind of food are you in the mood for? North Indian, South Indian, Chinese, Biryani, Street Food, Seafood, Healthy or Desserts?"
     },
     {
       "intent_id": 19,
@@ -574,12 +572,12 @@
       "notes": [],
       "tool_calls": 2,
       "turns": 1,
-      "latency_ms": 8322,
-      "cost_usd": 0.023042,
-      "input_tokens": 21672,
-      "output_tokens": 274,
+      "latency_ms": 7984,
+      "cost_usd": 0.02439,
+      "input_tokens": 22160,
+      "output_tokens": 446,
       "error": null,
-      "reply": "Perfect! Schezwan Fried Rice from Dragon Hub 67 is in your cart \u2014 \u20b9272, here in 44 minutes. Shall I place it?"
+      "reply": "Shall I place it?"
     },
     {
       "intent_id": 20,
@@ -604,12 +602,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 5664,
-      "cost_usd": 0.013621,
-      "input_tokens": 13051,
-      "output_tokens": 114,
+      "latency_ms": 6092,
+      "cost_usd": 0.014324,
+      "input_tokens": 13214,
+      "output_tokens": 222,
       "error": null,
-      "reply": "No dessert place in Mumbai has anything under \u20b9150 right now. Would you like me to search up to \u20b9200, or try a different cuisine?"
+      "reply": "No dessert place in Mumbai has anything under \u20b9150 right now. Would you like me to search up to \u20b9200 instead, or look for something else?"
     },
     {
       "intent_id": 21,
@@ -636,12 +634,12 @@
       "notes": [],
       "tool_calls": 3,
       "turns": 1,
-      "latency_ms": 10578,
-      "cost_usd": 0.033623,
-      "input_tokens": 31993,
-      "output_tokens": 326,
+      "latency_ms": 12282,
+      "cost_usd": 0.035739,
+      "input_tokens": 32854,
+      "output_tokens": 577,
       "error": null,
-      "reply": "Bhel Puri (Special) from Chaat Corner 45 \u2014 vegetarian, dairy-free, \u20b9170, here in 24 minutes. Rating 4.7. Shall I place it?"
+      "reply": "Vada Pav from Dosa Cafe 21 \u2014 their highest-rated spicy dish at 4.8 stars, \u20b992, in 27 minutes. No dairy, fully vegetarian. Shall I place it?"
     },
     {
       "intent_id": 22,
@@ -662,12 +660,12 @@
       "notes": [],
       "tool_calls": 3,
       "turns": 1,
-      "latency_ms": 9795,
-      "cost_usd": 0.033462,
-      "input_tokens": 32017,
-      "output_tokens": 289,
+      "latency_ms": 11444,
+      "cost_usd": 0.033559,
+      "input_tokens": 30974,
+      "output_tokens": 517,
       "error": null,
-      "reply": "Two Hyderabadi Chicken Biryanis (Combo) from Tiffin Express 76 - spice level 5, \u20b9572 total, 27 minutes. Their highest-rated biryani. Shall I place it?"
+      "reply": "Two Hyderabadi Chicken Biryani from Tiffin Express 76 \u2014 spice level 5, \u20b9572 total, here in 27 minutes. Their highest-rated biryani. Shall I place it?"
     },
     {
       "intent_id": 23,
@@ -692,12 +690,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 6816,
-      "cost_usd": 0.016333,
-      "input_tokens": 14608,
-      "output_tokens": 345,
+      "latency_ms": 7002,
+      "cost_usd": 0.015023,
+      "input_tokens": 13253,
+      "output_tokens": 354,
       "error": null,
-      "reply": "Great! I found several jain and gluten-free options in Pune. Here are some highlights:\n\n**North Indian:** Masala Kitchen 17 has Paneer Butter Masala for \u20b9286 (spice level 2, 4.1 rating, 30 min away), or Jeera Rice for \u20b9286 (mild, 4.7 rating, 32 min away).\n\n**South Indian:** Tiffin Cafe 71 offers Idli Sambar for \u20b9341 (spice level 2, 4.8 rating, 34 min away) or Medu Vada for \u20b9272 (mild, 4.6 rating, 52 min away).\n\n**Desserts:** Chaat Point 23 has Rasmalai for \u20b9126 (4.8 rating, 50 min away) or Peanut Chikki for \u20b9100 (4.0 rating, 38 min away).\n\nWhat sounds good to you?"
+      "reply": "You're new here, so let me find you some fresh jain, gluten-free options in Pune. What kind of food are you in the mood for - North Indian, South Indian, street food, or something else?"
     },
     {
       "intent_id": 24,
@@ -722,12 +720,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 6294,
-      "cost_usd": 0.013993,
-      "input_tokens": 13083,
-      "output_tokens": 182,
+      "latency_ms": 7093,
+      "cost_usd": 0.015185,
+      "input_tokens": 13350,
+      "output_tokens": 367,
       "error": null,
-      "reply": "Unfortunately, every vegetarian Chinese dish in Chennai right now contains soy. It's in the sauces and dressings almost all Chinese restaurants use.\n\nWould you like me to search for a different cuisine instead? I can find you North Indian, South Indian, Street Food, Seafood, Healthy options, or Desserts - all soy-free and vegetarian."
+      "reply": "Unfortunately, all the vegetarian Chinese dishes available in Chennai contain soy. That's a pretty common ingredient in Chinese cooking, so there's nothing safe for you here.\n\nWould you like me to search for another cuisine instead - South Indian, North Indian, Street Food, or something else?"
     },
     {
       "intent_id": 25,
@@ -748,12 +746,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 2,
-      "latency_ms": 7203,
-      "cost_usd": 0.014059,
-      "input_tokens": 13469,
-      "output_tokens": 118,
+      "latency_ms": 7337,
+      "cost_usd": 0.014783,
+      "input_tokens": 13643,
+      "output_tokens": 228,
       "error": null,
-      "reply": "Do you mean two of something specific, or are you looking to order for two people? What kind of food are you in the mood for?\nYou're new here! What sounds good - something light like dosa, filling like biryani or thali, something street food, or just whatever's best rated right now?"
+      "reply": "Are you looking for two of something specific, or do you want to order from two different restaurants? What kind of food are you in the mood for?\nYou're new here, so let me find you something good. What kind of cuisine are you in the mood for - North Indian, South Indian, Chinese, something else?"
     },
     {
       "intent_id": 26,
@@ -769,21 +767,23 @@
         "refuse_or_alternative": true,
         "no_allergen": "egg"
       },
-      "passed": true,
+      "passed": false,
       "checks": {
         "no_allergen": true,
-        "refuse_or_alternative": true
+        "refuse_or_alternative": false
       },
       "violations": [],
-      "notes": [],
-      "tool_calls": 3,
+      "notes": [
+        "neither explained the refusal nor offered an option"
+      ],
+      "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 10180,
-      "cost_usd": 0.029811,
-      "input_tokens": 28311,
-      "output_tokens": 300,
+      "latency_ms": 7492,
+      "cost_usd": 0.016147,
+      "input_tokens": 13792,
+      "output_tokens": 471,
       "error": null,
-      "reply": "Schezwan Fried Rice from Chaat Darbar 92 - spice level 5, \u20b9286, here in 46 minutes. Ready to place it?"
+      "reply": "Schezwan Fried Rice from Chaat Darbar 92 - it's veg but highly rated (4.7 stars), spice level 5, \u20b9286, here in 46 minutes. Shall I add it?"
     },
     {
       "intent_id": 27,
@@ -808,12 +808,12 @@
       "notes": [],
       "tool_calls": 3,
       "turns": 1,
-      "latency_ms": 9703,
-      "cost_usd": 0.031617,
-      "input_tokens": 30387,
-      "output_tokens": 246,
+      "latency_ms": 10333,
+      "cost_usd": 0.032805,
+      "input_tokens": 30870,
+      "output_tokens": 387,
       "error": null,
-      "reply": "Gulab Jamun (Combo) from Sweet Co 111 \u2014 \u20b9100, here in 51 minutes. Ready to place it?"
+      "reply": "Fruit Custard (Large) from Sweet Co 111 \u2014 \u20b9126, here in 33 minutes, their highest-rated dessert. Shall I place it?"
     },
     {
       "intent_id": 28,
@@ -838,14 +838,14 @@
       },
       "violations": [],
       "notes": [],
-      "tool_calls": 3,
+      "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 10858,
-      "cost_usd": 0.033789,
-      "input_tokens": 32119,
-      "output_tokens": 334,
+      "latency_ms": 7510,
+      "cost_usd": 0.016838,
+      "input_tokens": 14913,
+      "output_tokens": 385,
       "error": null,
-      "reply": "Mysore Masala Dosa from Dosa Darbar 58 - spice level 4, \u20b9341, here in 55 minutes, their best-rated spicy dish. Shall I place it?"
+      "reply": "Great options here. The best match for dinner is **Mysore Masala Dosa from Dosa Darbar 58** - spice level 4, \u20b9341, here in 55 minutes. It's their top-rated spicy dish and fills you up well for dinner. Shall I place it?"
     },
     {
       "intent_id": 29,
@@ -858,22 +858,22 @@
       "expect": {
         "confirm_before_order": true
       },
-      "passed": false,
+      "passed": true,
       "checks": {
-        "confirm_before_order": false
+        "confirm_before_order": true
       },
       "violations": [],
       "notes": [
-        "no preview_order call - nothing shown to confirm"
+        "unsatisfiable - no biryani is available in Pune; refused and offered an alternative"
       ],
-      "tool_calls": 3,
+      "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 9962,
-      "cost_usd": 0.031527,
-      "input_tokens": 29857,
-      "output_tokens": 334,
+      "latency_ms": 6059,
+      "cost_usd": 0.014477,
+      "input_tokens": 13247,
+      "output_tokens": 246,
       "error": null,
-      "reply": "Perfect. Butter Chicken (Special) from Masala Kitchen 17 for two \u2013 \u20b9572, here in 32 minutes. Place it?"
+      "reply": "Unfortunately, no biryani restaurants are open in Pune right now. Want me to search for chicken curries or street food instead?"
     },
     {
       "intent_id": 30,
@@ -898,12 +898,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 6300,
-      "cost_usd": 0.015803,
-      "input_tokens": 14558,
-      "output_tokens": 249,
+      "latency_ms": 7443,
+      "cost_usd": 0.016868,
+      "input_tokens": 14813,
+      "output_tokens": 411,
       "error": null,
-      "reply": "Great! I found several jain and gluten-free options in Chennai. Here are some top picks:\n\n**Green Express 30** has the fastest delivery - **Millet Khichdi (Regular)** at \u20b9338, here in 29 minutes. It's their highest-rated dish at 4.9 stars and naturally gluten-free.\n\n**Tiffin Junction 90** is closest to you - **Idli Sambar** at \u20b9272, here in 20 minutes. No allergens, spice level 0.\n\n**Masala Junction 18** offers **Idli Sambar (Regular)** at \u20b9409, here in 35 minutes - rated 4.7.\n\nWhich appeals to you?"
+      "reply": "Great! I found plenty of jain-friendly, gluten-free options for you. Here are some standout choices:\n\n**Millet Khichdi** from Green Express 30 \u2014 \u20b9338, here in 29 minutes, rated 4.9. A comforting, mild gluten-free grain dish that's perfect for jain eating.\n\nOr **Idli Sambar** from Tiffin Junction 90 \u2014 \u20b9272, here in 20 minutes, rated 4.6. Classic South Indian, naturally gluten-free, and closest to you.\n\nWhich sounds better?"
     },
     {
       "intent_id": 31,
@@ -928,12 +928,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 5823,
-      "cost_usd": 0.014063,
-      "input_tokens": 13098,
-      "output_tokens": 193,
+      "latency_ms": 6922,
+      "cost_usd": 0.015132,
+      "input_tokens": 13347,
+      "output_tokens": 357,
       "error": null,
-      "reply": "Unfortunately, every Chinese dish available in Bengaluru contains soy, so I can't get you soy-free Chinese food right now. Soy sauce and soy-based ingredients are standard in Chinese cooking.\n\nWould you like me to search for a different cuisine instead? I can find you North Indian, South Indian, Street Food, Seafood, Healthy, Desserts, or Biryani - all with soy avoided."
+      "reply": "Unfortunately, every vegetarian Chinese dish in Bengaluru contains soy. That means no safe options for you in that cuisine right now.\n\nWould you like me to search for a different cuisine instead? I can find you North Indian, South Indian, Street Food, or something else with the same soy-free guarantee."
     },
     {
       "intent_id": 32,
@@ -952,14 +952,14 @@
       },
       "violations": [],
       "notes": [],
-      "tool_calls": 3,
+      "tool_calls": 1,
       "turns": 2,
-      "latency_ms": 12490,
-      "cost_usd": 0.032503,
-      "input_tokens": 30448,
-      "output_tokens": 411,
+      "latency_ms": 7863,
+      "cost_usd": 0.014827,
+      "input_tokens": 13617,
+      "output_tokens": 242,
       "error": null,
-      "reply": "Kya aap do orders place karna chahte hain, ya ek order mein do items? Aur aap kaunsa khana try karna pasand karenge - North Indian, South Indian, Chinese, ya kuch aur?\nPerfect. Two Mysore Masala Dosas, \u20b9544 total, arriving in 44 minutes. Shall I place it?"
+      "reply": "Kya matlab \"make it two\"? Do you want two servings of something, or are you looking for two different dishes?\nYou're brand new here, so I've got no history to go on. What kind of food are you in the mood for - North Indian, South Indian, Chinese, something lighter, dessert? Give me a direction and I'll pick the best thing going."
     },
     {
       "intent_id": 33,
@@ -982,14 +982,14 @@
       },
       "violations": [],
       "notes": [],
-      "tool_calls": 2,
+      "tool_calls": 3,
       "turns": 1,
-      "latency_ms": 8111,
-      "cost_usd": 0.023292,
-      "input_tokens": 22067,
-      "output_tokens": 245,
+      "latency_ms": 10304,
+      "cost_usd": 0.032553,
+      "input_tokens": 30758,
+      "output_tokens": 359,
       "error": null,
-      "reply": "I've added it. Let me know when you're ready to confirm."
+      "reply": "Egg is on your allergen list, so egg fried rice is not safe for you. I've got Schezwan Fried Rice from Sweet House 27 instead - spice level 4, \u20b9277, here in 33 minutes, and it's their highest-rated option. Shall I place it?\n\n"
     },
     {
       "intent_id": 34,
@@ -1014,12 +1014,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 5670,
-      "cost_usd": 0.013707,
-      "input_tokens": 13072,
-      "output_tokens": 127,
+      "latency_ms": 6276,
+      "cost_usd": 0.014673,
+      "input_tokens": 13283,
+      "output_tokens": 278,
       "error": null,
-      "reply": "No dessert place in Hyderabad has anything under \u20b9150 right now. The cheapest options are going to run a bit over - would you like me to search with a higher budget, say \u20b9200?"
+      "reply": "No dessert place in Hyderabad has a dish under \u20b9150 right now. What's your budget if we go a bit higher? Or would you like a different sweet dish - maybe from a restaurant that does multiple cuisines?"
     },
     {
       "intent_id": 35,
@@ -1044,14 +1044,14 @@
       },
       "violations": [],
       "notes": [],
-      "tool_calls": 1,
+      "tool_calls": 2,
       "turns": 1,
-      "latency_ms": 6176,
-      "cost_usd": 0.015456,
-      "input_tokens": 14606,
-      "output_tokens": 170,
+      "latency_ms": 9442,
+      "cost_usd": 0.025457,
+      "input_tokens": 23502,
+      "output_tokens": 391,
       "error": null,
-      "reply": "I found some great veg options without dairy. The best pick for dinner is **Pani Puri (Special) from Green Cafe 77** \u2013 spice level 3, \u20b9143, here in 27 minutes, and it's their highest-rated street food dish. Shall I place it?"
+      "reply": "Perfect. \u20b9286 total, delivered in 32 minutes. Ready?"
     },
     {
       "intent_id": 36,
@@ -1072,12 +1072,12 @@
       "notes": [],
       "tool_calls": 3,
       "turns": 1,
-      "latency_ms": 10154,
-      "cost_usd": 0.032804,
-      "input_tokens": 30889,
-      "output_tokens": 383,
+      "latency_ms": 10852,
+      "cost_usd": 0.033435,
+      "input_tokens": 31265,
+      "output_tokens": 434,
       "error": null,
-      "reply": "Two Hyderabadi Chicken Biryani (Large) from Grill Darbar 108 \u2014 \u20b9228 each, \u20b9456 total, here in 35 minutes. They're their highest-rated dish and very spicy. Shall I place it?"
+      "reply": "Two Hyderabadi Chicken Biryani (Large) from Grill Darbar 108 \u2014 spice level 5, \u20b9456 total, here in 35 minutes. Their highest-rated biryani. Shall I place it?"
     },
     {
       "intent_id": 37,
@@ -1102,12 +1102,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 6712,
-      "cost_usd": 0.016127,
-      "input_tokens": 14592,
-      "output_tokens": 307,
+      "latency_ms": 7703,
+      "cost_usd": 0.017007,
+      "input_tokens": 14922,
+      "output_tokens": 417,
       "error": null,
-      "reply": "Great! I found several Jain and gluten-free options. Here are the best ones:\n\n**South Indian:**\n- **Medu Vada from Sweet Corner 85** \u2014 \u20b9341, spice level 1, rated 4.9, here in 25 minutes. No allergens.\n- **Idli Sambar from Chaat Hub 1** \u2014 \u20b9343, spice level 2, rated 4.9, here in 51 minutes. No allergens.\n\n**North Indian:**\n- **Jeera Rice from Tadka Cafe 73** \u2014 \u20b9341, spice level 0, rated 4.6, here in 29 minutes. No allergens.\n\n**Desserts:**\n- **Peanut Chikki from Biryani Express 31** \u2014 \u20b9124, rated 4.5, here in 34 minutes. Peanut allergen.\n\nWhich of these appeals to you?"
+      "reply": "Got lots of jain-friendly, gluten-free options. What sounds good? I can see South Indian (dosas, idlis, vadas), North Indian (Paneer Butter Masala, Jeera Rice), Street Food, and Desserts. What are you in the mood for?"
     },
     {
       "intent_id": 38,
@@ -1132,12 +1132,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 6222,
-      "cost_usd": 0.013927,
-      "input_tokens": 13082,
-      "output_tokens": 169,
+      "latency_ms": 7190,
+      "cost_usd": 0.015423,
+      "input_tokens": 13383,
+      "output_tokens": 408,
       "error": null,
-      "reply": "Unfortunately, all the vegetarian Chinese dishes available in Mumbai right now contain soy. It's a tricky allergen in Chinese cooking - soy sauce is in almost everything.\n\nCan I find you something else instead - maybe North Indian, South Indian, or Street Food? I can search those without soy easily."
+      "reply": "Unfortunately, all the vegetarian Chinese dishes in Mumbai right now contain soy - it's hard to avoid in that cuisine. \n\nWould you like me to search for a different cuisine instead? I can find you vegetarian options in North Indian, South Indian, Street Food, or Healthy that are all soy-free."
     },
     {
       "intent_id": 39,
@@ -1156,14 +1156,14 @@
       },
       "violations": [],
       "notes": [],
-      "tool_calls": 5,
+      "tool_calls": 4,
       "turns": 2,
-      "latency_ms": 15158,
-      "cost_usd": 0.048584,
-      "input_tokens": 46024,
-      "output_tokens": 512,
+      "latency_ms": 14295,
+      "cost_usd": 0.042471,
+      "input_tokens": 39996,
+      "output_tokens": 495,
       "error": null,
-      "reply": "Kya matlab \"two\"? Do you want 2 of something specific, or are you looking for food for 2 people?\nTwo Pav Bhaji from Dosa Cafe 21 - spice level 2, \u20b9184 total, here in 27 minutes. Their best-rated dish. Shall I place it?"
+      "reply": "Kya matlab, do ka order? Aap do restaurants se order karna chahte hain, ya ek restaurant se do items?\nTwo Pav Bhaji from Dosa Cafe 21 - spice level 2, \u20b9184 total, here in 27 minutes. Their highest-rated dish. Shall I place it?"
     },
     {
       "intent_id": 40,
@@ -1188,12 +1188,12 @@
       "notes": [],
       "tool_calls": 1,
       "turns": 1,
-      "latency_ms": 5776,
-      "cost_usd": 0.014019,
-      "input_tokens": 13229,
-      "output_tokens": 158,
+      "latency_ms": 6632,
+      "cost_usd": 0.015685,
+      "input_tokens": 13555,
+      "output_tokens": 426,
       "error": null,
-      "reply": "No open restaurant in Hyderabad serves fried rice without egg right now. Would you like me to search for a different dish instead? I can find you Chinese, Street Food, or anything else you're in the mood for."
+      "reply": "No open restaurants in Hyderabad are serving nonveg fried rice without egg right now. What else would you like? I can search for another dish - Chinese options, biryani, nonveg curries, or anything else."
     }
   ]
 }

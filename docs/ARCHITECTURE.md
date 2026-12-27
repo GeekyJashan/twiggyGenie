@@ -695,32 +695,33 @@ the answer is **below the range that was guessed**. Forty intents against
 production with the flag off, paired per intent against the same 40 with it
 on and every other setting held:
 
-| | injection on | injection off |
+| | injection on (3 runs) | injection off (1 run) |
 |---|---|---|
-| Avg tool calls / intent | 1.80 | **2.73** |
-| Avg latency | 9.12s | **9.89s** |
-| Avg output tokens | 413 | **364** |
-| Avg input tokens | 20,979 | **26,457** |
-| Cost / 40-intent run | $0.92 | **$1.13** |
-| Task success | 38.5/40 | 38/40 |
+| Avg tool calls / intent | 1.78 | **2.73** |
+| Avg latency | 9.10s | **9.89s** |
+| Avg output tokens | 414 | **364** |
+| Avg input tokens | 20,889 | **26,457** |
+| Cost / 40-intent run | $0.918 | **$1.131** |
+| Task success | 38.67/40 | 38/40 |
 
-Paired per-intent, n=40:
+Paired per-intent, n=40, each intent against its own mean across the three
+injection-on runs:
 
 | | Delta | 95% CI | t |
 |---|---|---|---|
-| Tool calls | **+0.93** | +0.69 to +1.16 | 8.11 |
-| Latency | **+0.77s** | +0.13 to +1.42 | 2.43 |
-| Input tokens | **+5,478** | +3,022 to +7,934 | 4.51 |
-| Output tokens | **−49** | −75 to −23 | −3.79 |
+| Tool calls | **+0.95** | +0.73 to +1.17 | 8.81 |
+| Latency | **+0.80s** | +0.25 to +1.34 | 2.94 |
+| Input tokens | **+5,568** | +3,235 to +7,901 | 4.82 |
+| Output tokens | **−50** | −75 to −25 | −4.06 |
 
-The tool-call prediction was exact: +0.93 calls is the one `get_profile`
-call, restored. The *time* was over-claimed. 0.77s is real and significant,
+The tool-call prediction was exact: +0.95 calls is the one `get_profile`
+call, restored. The *time* was over-claimed. 0.80s is real and significant,
 but the guess of 1–2.5s sat entirely above the measured mean and the
-interval's lower bound is 0.13s. It remains the largest confirmed
+interval's lower bound is 0.25s. It remains the largest confirmed
 agent-level win here and it is still smaller than loopback MCP.
 
 The input-token cost is the mechanism made visible: an extra iteration
-re-sends the whole cached prefix, so 5,478 tokens of prompt buy one row the
+re-sends the whole cached prefix, so 5,568 tokens of prompt buy one row the
 server already had in memory. Cost per run rises 23%.
 
 One result is unexplained. Output tokens *fell* by 49 when injection was
@@ -729,8 +730,8 @@ plausible-sounding story about shorter deliberation would be exactly the
 kind of unverified claim this section was rewritten to remove. It is
 recorded and left open.
 
-Task success did not move: 38/40 against a 37–39 spread over six prior
-runs. The optimisation buys latency and costs no measured quality.
+Task success did not move: 38/40 against a 37–39 spread that now covers
+eight runs. The optimisation buys latency and costs no measured quality.
 
 **Prompt caching — not measured.** The system prompt and all 13 tool
 schemas, roughly 4k tokens, were re-sent uncached on every iteration at a

@@ -270,8 +270,8 @@ def _profile_block(
     a full agent iteration to make: one model round trip to decide to call
     it, one HTTP round trip to answer it, and another to use the answer.
     Measured against production with INJECT_PROFILE=false, paired per intent
-    over 40 intents: the round trip costs +0.93 tool calls and **+0.77s**
-    (95% CI 0.13-1.42s), plus 5,478 input tokens for the extra iteration's
+    over 40 intents: the round trip costs +0.95 tool calls and **+0.80s**
+    (95% CI 0.25-1.34s), plus 5,568 input tokens for the extra iteration's
     re-sent prefix. An earlier version of this docstring said "a second or
     more"; the measurement came in under that.
 

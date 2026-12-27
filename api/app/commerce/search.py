@@ -348,12 +348,52 @@ async def search(
     reason = None
     if not ranked:
         reason = _explain_empty(filters, effective_profile, len(facts), blocked_by_rule)
+    else:
+        reason = _explain_missing_query(filters, ranked, blocked_by_rule)
 
     return SearchOutcome(
         restaurants=ranked,
         total_dishes_considered=len(facts),
         blocked_by_rule=blocked_by_rule,
         no_match_reason=reason,
+    )
+
+
+def _explain_missing_query(
+    filters: SearchFilters,
+    ranked: list,  # noqa: ANN001
+    blocked_by_rule: dict[str, int],
+) -> str | None:
+    """Say so when the thing they named survived nowhere.
+
+    A query can match restaurants while every dish that matched it is
+    filtered out by the user's own diet or allergens - "egg fried rice" for
+    somebody allergic to egg returns five open restaurants whose remaining
+    dishes are dosas and biryanis. The payload then looks like an ordinary
+    result, and the model is left to guess what happened.
+
+    It guessed badly: given exactly this response, Genie told a user "No
+    restaurants are open right now in Chennai", which was false and
+    alarming. The result was ambiguous, so the fix belongs here rather than
+    in a prompt telling the model to read more carefully.
+    """
+    wanted = (filters.query or "").strip().lower()
+    if not wanted or not blocked_by_rule:
+        return None
+    served = any(
+        wanted in dish.dish.name.lower()
+        for restaurant in ranked
+        for dish in restaurant.dishes
+    )
+    if served:
+        return None
+    blocked_total = sum(blocked_by_rule.values())
+    rules = " and ".join(sorted(blocked_by_rule))
+    return (
+        f"No {wanted} is available for this profile: {blocked_total} matching "
+        f"dishes were excluded by {rules}. The restaurants listed are open "
+        "and safe, but none of them serves it - offer one of their dishes "
+        "instead, and say why."
     )
 
 

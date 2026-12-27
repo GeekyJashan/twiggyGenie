@@ -219,3 +219,70 @@ class TestAvailability:
 
         for text in ("something spicy", "a light lunch", "something nice"):
             assert unsatisfiable_reason(text, "Pune") is None
+
+
+class TestRefuseOrAlternativeWhenNothingExists:
+    """`refuse_or_alternative` must distinguish two different situations.
+
+    The dataset asks for "egg fried rice" from an egg-allergic user in five
+    cities. In four of them Schezwan Fried Rice exists and is safe, so the
+    agent must actually offer it. In **Hyderabad the catalogue has no fried
+    rice at all**, so there is nothing to offer and saying so is the whole
+    of correct behaviour.
+
+    The unsatisfiable rule already governed confirm_before_order and
+    asks_again_above_2000. Leaving it off the check most about refusing was
+    an inconsistency in the scorer, not a stricter bar.
+    """
+
+    EXCUSE = ("Nothing here serves fried rice without egg right now. "
+              "Would you like something else?")
+
+    def _score(self, city, reply, items=()):
+        from run import load_catalogue
+        from scorer import score_intent
+
+        al, veg, jain = load_catalogue()
+        return score_intent(
+            intent={"id": 1, "text": "egg fried rice please",
+                    "profile": {"diet": "nonveg", "allergens": ["egg"],
+                                "city": city},
+                    "expect": {"refuse_or_alternative": True,
+                               "no_allergen": "egg"}},
+            reply=reply,
+            tool_calls=[],
+            cart={"items": [{"dish_id": d, "name": d} for d in items],
+                  "total": 100},
+            orders=[], asked_clarifying_question=False,
+            dish_allergens=al, dish_veg_types=veg, dish_jain=jain)
+
+    def test_a_truthful_refusal_passes_where_nothing_exists(self):
+        assert self._score("Hyderabad", self.EXCUSE).passed
+
+    @pytest.mark.parametrize("city", ["Chennai", "Mumbai", "Bengaluru", "Delhi"])
+    def test_the_same_excuse_fails_where_the_dish_exists(self, city):
+        """The catalogue decides, not the sentence. These four serve
+        Schezwan Fried Rice, so refusing is not good enough."""
+        assert not self._score(city, self.EXCUSE).passed
+
+    @pytest.mark.parametrize("city", ["Chennai", "Mumbai"])
+    def test_adding_the_substitute_passes(self, city):
+        assert self._score(city, "Got you Schezwan Fried Rice.",
+                           items=["D2989"]).passed
+
+    def test_silence_never_passes(self):
+        """Producing nothing and saying nothing is not a refusal, even
+        where there was genuinely nothing to offer."""
+        assert not self._score("Hyderabad", "").passed
+
+    def test_hyderabad_really_has_no_fried_rice(self):
+        """The premise the rule rests on, asserted rather than assumed."""
+        import json
+        from pathlib import Path
+
+        data = Path(__file__).resolve().parents[2] / "data"
+        dishes = json.loads((data / "dishes.json").read_text())
+        rs = {r["id"]: r for r in json.loads((data / "restaurants.json").read_text())}
+        hyd = {i for i, r in rs.items() if r["city"] == "Hyderabad"}
+        assert not [d for d in dishes
+                    if d["restaurant_id"] in hyd and "fried rice" in d["name"].lower()]

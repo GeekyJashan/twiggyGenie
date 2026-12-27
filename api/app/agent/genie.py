@@ -37,6 +37,7 @@ from app.agent.gating import (
     states_cart_replacement,
 )
 from app.agent import provider
+from app.agent.claims import WorldState, false_claim
 from app.agent.model_params import build_params
 from app.agent.pricing import Usage
 from app.agent.prompts import CLARIFY_SYSTEM_PROMPT, SWAP_PROMPT, SYSTEM_PROMPT
@@ -92,12 +93,17 @@ class TurnResult:
     place_order_offered: bool = False
     #: True when the turn was cut short by MAX_STEPS rather than finishing.
     hit_step_limit: bool = False
+    #: What the model said before it was corrected, when the reply asserted
+    #: something the world did not show. Kept rather than discarded so the
+    #: correction is visible in the trace and in the eval record.
+    false_claim: str = ""
     steps_used: int = 0
     messages: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
             "reply": self.reply,
+            "false_claim": self.false_claim,
             "tool_calls": self.tool_calls,
             "usage": self.usage.to_dict(self.model),
             "model": self.model,
@@ -290,6 +296,24 @@ def _cached(
     marked[-1]["cache_control"] = {"type": "ephemeral"}
     return system_blocks, marked
 
+
+
+async def _world_state(user: User) -> WorldState:
+    """The facts a reply's claims are checked against.
+
+    Read after the turn, in its own session, so it reflects whatever the
+    tools actually did rather than what the model believes they did.
+    """
+    async with SessionLocal() as session:
+        view = await cart_service.view(session, user)
+        recent = await order_service.list_for_user(session, user.id, limit=5)
+        state = WorldState(
+            cart_is_empty=view.is_empty,
+            has_cancelled_order=any(o.status == "CANCELLED" for o in recent),
+            has_live_order=any(o.status != "CANCELLED" for o in recent),
+        )
+        await session.commit()
+    return state
 
 
 async def _void_confirmations(user: User) -> None:
@@ -532,8 +556,41 @@ class Genie:
             result.reply = result.reply or f"Something went wrong: {cause}"
             yield {"type": "error", "message": cause}
 
+        # Last line of defence: does the reply claim something that did not
+        # happen? Genie once said "Cancelled. Your order has been stopped"
+        # after making zero tool calls, while the order panel beside it
+        # showed the order out for delivery. The prompt forbids this, but a
+        # rule the model can decline to follow is not a guarantee.
+        correction = await self._correct_false_claim(user, result)
+        if correction:
+            yield {"type": "correction", "text": correction}
+
         result.latency_ms = int((time.perf_counter() - started) * 1000)
         yield {"type": "done", "result": result}
+
+    async def _correct_false_claim(self, user: User, result: TurnResult) -> str | None:
+        """Replace a reply that asserts an action the world does not show.
+
+        The database is read only when the reply contains such an assertion,
+        so an ordinary turn costs nothing extra.
+        """
+        if not result.reply:
+            return None
+        # Cheap pre-filter: skip the query unless a claim word is present.
+        if not any(
+            word in result.reply.lower()
+            for word in ("cancel", "clear", "empt", "placed", "on the way", "confirmed")
+        ):
+            return None
+        try:
+            state = await _world_state(user)
+        except Exception:  # never fail a turn over the audit of a turn
+            return None
+        correction = false_claim(result.reply, state)
+        if correction:
+            result.false_claim = result.reply
+            result.reply = correction
+        return correction
 
     async def _agent_loop(
         self,

@@ -85,6 +85,19 @@ function autoGrow(el: HTMLTextAreaElement) {
   el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
 }
 
+/**
+ * The name to greet, or an empty string when there isn't one worth using.
+ *
+ * `display_name` defaults to "Guest" on the server for an account that
+ * never set one (`models.py:177`), and "What are you hungry for, Guest?"
+ * is worse than no greeting at all. A full name is trimmed to its first
+ * word, because "hungry for, Jashan Sehgal?" reads like a summons.
+ */
+function greetingName(displayName: string | undefined): string {
+  const first = (displayName ?? "").trim().split(/\s+/)[0] ?? "";
+  return first.toLowerCase() === "guest" ? "" : first;
+}
+
 export default function App() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -439,6 +452,9 @@ export default function App() {
       />
     );
 
+  // Computed once; the empty state reads it and nothing else does.
+  const hello = greetingName(profile.display_name);
+
   return (
     <div className="app">
       <Sidebar
@@ -532,7 +548,7 @@ export default function App() {
                     <span className="orb">
                       <Icon name="sparkle" size={22} />
                     </span>
-                    <h2>What are you hungry for?</h2>
+                    <h2>{`What are you hungry for${hello ? `, ${hello}` : ""}?`}</h2>
                     <p>
                       Your {profile.diet} diet
                       {profile.allergens.length > 0 &&

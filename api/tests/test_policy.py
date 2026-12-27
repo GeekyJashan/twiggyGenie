@@ -1133,13 +1133,22 @@ class TestThinkingFlag:
     model runs, so the model picks a dish from an already-safe list and
     writes one sentence.
 
-    On by default: turning it off is a trade to be measured, not assumed.
+    Off by default, because of where the decisions live: parsing the
+    request, ask-vs-act, the budget, the allergen check and the refusal all
+    happen in code before the model runs. What is left for it is choosing
+    from an already-safe list and writing one sentence.
     """
 
-    def test_on_by_default(self):
+    def test_off_by_default(self):
         from app.config import Settings
 
-        assert Settings().genie_thinking is True
+        assert Settings().genie_thinking is False
+
+    def test_it_can_be_switched_back_on(self):
+        """The behaviour is kept, only the default changed."""
+        from app.config import Settings
+
+        assert Settings(genie_thinking=True).genie_thinking is True
 
     def test_the_setting_reaches_the_request_body(self):
         """The flag has to change the actual Messages request, not just an

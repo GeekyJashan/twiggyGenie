@@ -46,17 +46,23 @@ class Settings(BaseSettings):
     # serially, so it is latency the user waits through whether or not they
     # ever swap. Kept behind a flag rather than deleted - the behaviour is
     # good, the default is not.
-    # Extended thinking on the ordering loop. On by default - turning it
-    # off is a quality/latency trade worth measuring, not an assumption.
+    # Extended thinking on the ordering loop. **Off** by default.
     #
     # It is the largest single term in a turn: a reply is ~31 tokens, while
     # a turn reports 400-580 output tokens, and the API counts thinking as
-    # output. Whether it earns that is an open question - every hard
-    # decision here is made in code before the model runs, so the model is
-    # choosing a dish from an already-safe list and writing one sentence.
-    # Safety does not depend on it either way; the guardrails sit below the
-    # tool boundary.
-    genie_thinking: bool = True
+    # output - so most of what the user waits for is deliberation they
+    # never see.
+    #
+    # Off because of where the decisions live. Parsing the request, picking
+    # ask-vs-act, reading a budget, spotting an allergen and refusing an
+    # unsafe dish all happen in code before the model is called, so what is
+    # left for it is choosing from an already-safe list and writing one
+    # sentence. Safety does not depend on this setting either way: the
+    # guardrails sit below the tool boundary, so turning thinking off can
+    # cost a better dish choice, never a safe one.
+    #
+    # Set GENIE_THINKING=true to restore it, or use the composer toggle.
+    genie_thinking: bool = False
 
     enable_swap: bool = False
 

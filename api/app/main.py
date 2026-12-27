@@ -111,6 +111,61 @@ app.include_router(orders.router)
 app.include_router(genie.router)
 
 
+@app.get("/health/agent-mcp", tags=["meta"])
+async def agent_mcp_health() -> dict:
+    """Can Genie actually reach its own MCP endpoint?
+
+    Genie dials ``/mcp`` as an ordinary HTTP client, optionally over
+    loopback. That path is only exercised during a chat turn, so a wrong
+    port or a Host header the DNS-rebinding allowlist rejects would stay
+    invisible until a real user asked for food - and then every tool call
+    would fail at once.
+
+    The probe sends one unauthenticated JSON-RPC initialize and reports the
+    status. **401 is the healthy answer**: it means the request crossed the
+    network, passed the rebinding check and reached the auth middleware.
+    421 means the Host is not allowlisted, and a connection error means the
+    URL is wrong. No model is called, so this is free to run against
+    production.
+    """
+    import time  # noqa: PLC0415
+
+    import httpx  # noqa: PLC0415
+
+    from app.agent import provider  # noqa: PLC0415
+
+    base = settings.agent_mcp_base_url
+    out: dict = {
+        "base_url": base,
+        "loopback": bool(settings.loopback_mcp or settings.internal_base_url),
+        "model_provider": settings.model_provider,
+        "model_credential_set": provider.configured(),
+    }
+    body = {
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                   "clientInfo": {"name": "health-probe", "version": "1"}},
+    }
+    started = time.perf_counter()
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(
+                f"{base}/mcp",
+                json=body,
+                headers={"Accept": "application/json, text/event-stream",
+                         "Content-Type": "application/json"},
+            )
+        out["status"] = response.status_code
+        out["latency_ms"] = int((time.perf_counter() - started) * 1000)
+        out["reachable"] = response.status_code in (200, 401)
+        if response.status_code == 421:
+            out["hint"] = "Host not in the MCP allowlist - see mcp_allowed_host_list"
+    except Exception as exc:
+        out["reachable"] = False
+        out["error"] = f"{type(exc).__name__}: {exc}"[:200]
+    return out
+
+
 @app.get("/health", tags=["meta"])
 async def health() -> dict:
     """Liveness plus the configuration worth checking from outside.

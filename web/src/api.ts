@@ -207,12 +207,21 @@ export async function getOrders(token: string, limit = 10) {
   );
 }
 
+/**
+ * Cancel an order.
+ *
+ * `confirm_cancel` is required by the server for every cancellation. It is
+ * honest here rather than a formality: the person pressed a button labelled
+ * Cancel on the order they are looking at, which is the agreement the rule
+ * asks for. Genie has no such shortcut - it has to say what will be
+ * cancelled and be told yes.
+ */
 export async function cancelOrder(token: string, orderId: string) {
   return json<Order>(
-    await fetch(`${API_BASE}/api/orders/${orderId}/cancel`, {
-      method: "POST",
-      headers: authHeaders(token),
-    }),
+    await fetch(
+      `${API_BASE}/api/orders/${orderId}/cancel?confirm_cancel=true`,
+      { method: "POST", headers: authHeaders(token) },
+    ),
   );
 }
 

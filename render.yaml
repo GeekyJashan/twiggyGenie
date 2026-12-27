@@ -22,6 +22,12 @@ services:
         sync: false
       - key: GENIE_MODEL
         value: claude-haiku-4-5
+      - key: MODEL_PROVIDER
+        value: bedrock       # eval runs bill Bedrock, not first-party credit
+      - key: BEDROCK_API_KEY
+        sync: false          # the bedrock-api-key-... bearer token
+      - key: AWS_REGION
+        value: us-east-1
       - key: SIMULATOR_SPEEDUP
         value: "60"
       - key: CORS_ORIGINS

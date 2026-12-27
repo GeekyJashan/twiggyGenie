@@ -28,6 +28,16 @@ class Settings(BaseSettings):
 
     # --- agent ----------------------------------------------------------
     anthropic_api_key: str = ""
+
+    # Where the model is served from. "anthropic" is the first-party API;
+    # "bedrock" routes the same Claude models through AWS Bedrock, which is
+    # what the eval runs use so they do not spend first-party credit.
+    model_provider: str = "anthropic"
+    #: A Bedrock API key (the "bedrock-api-key-..." bearer form). The SDK
+    #: reads AWS_BEARER_TOKEN_BEDROCK, which app/agent/provider.py sets from
+    #: this so the key lives in one place like every other secret.
+    bedrock_api_key: str = ""
+    aws_region: str = "us-east-1"
     #: Request shape is derived from this id in agent/model_params.py, so
     #: switching models really is just a config change.
     genie_model: str = "claude-haiku-4-5"
@@ -101,6 +111,17 @@ class Settings(BaseSettings):
                     "Use claude-haiku-4-5 (default) or claude-sonnet-5."
                 )
         return value
+
+    @field_validator("model_provider")
+    @classmethod
+    def _known_provider(cls, value: str) -> str:
+        name = (value or "anthropic").strip().lower()
+        if name not in ("anthropic", "bedrock"):
+            raise ValueError(
+                f"MODEL_PROVIDER={value!r} is not supported. "
+                "Use 'anthropic' or 'bedrock'."
+            )
+        return name
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import httpx2
-from anthropic import AsyncAnthropic
+from anthropic import AsyncAnthropic  # noqa: F401  (type only)
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
@@ -36,6 +36,7 @@ from app.agent.gating import (
     stated_budget,
     states_cart_replacement,
 )
+from app.agent import provider
 from app.agent.model_params import build_params
 from app.agent.pricing import Usage
 from app.agent.prompts import CLARIFY_SYSTEM_PROMPT, SYSTEM_PROMPT
@@ -241,11 +242,10 @@ class Genie:
         # The SDK retries overloads, rate limits, 5xx and connection errors
         # with its own backoff. A model call is a read as far as our data is
         # concerned, so repeating one is always safe.
-        self._client = AsyncAnthropic(
-            api_key=settings.anthropic_api_key or None,
-            max_retries=settings.genie_max_retries,
-            timeout=settings.genie_timeout_seconds,
-        )
+        self._client = provider.build_client()
+        # Bedrock namespaces model ids; the plain name is kept on `self.model`
+        # for reporting, and only the wire id is translated.
+        self._wire_model = provider.model_id(self.model)
 
     async def run_turn(
         self,
@@ -316,10 +316,11 @@ class Genie:
             yield {"type": "done", "result": result}
             return
 
-        if not settings.anthropic_api_key:
-            result.reply = (
-                "Genie is not configured: set ANTHROPIC_API_KEY on the server."
+        if not provider.configured():
+            missing = (
+                "BEDROCK_API_KEY" if provider.is_bedrock() else "ANTHROPIC_API_KEY"
             )
+            result.reply = f"Genie is not configured: set {missing} on the server."
             yield {"type": "error", "message": result.reply}
             yield {"type": "done", "result": result}
             return
@@ -411,7 +412,7 @@ class Genie:
                 emitted_text = False
 
             async with self._client.messages.stream(
-                model=self.model,
+                model=self._wire_model,
                 system=system,
                 tools=tools,
                 messages=messages,
@@ -603,7 +604,7 @@ class Genie:
     ) -> AsyncIterator[dict[str, Any]]:
         """Phrase the single clarifying question. No tools are available here,
         so the turn cannot quietly turn into an action."""
-        if not settings.anthropic_api_key:
+        if not provider.configured():
             result.reply = (
                 "What are you in the mood for - something light, a biryani, "
                 "or dessert?"
@@ -612,7 +613,7 @@ class Genie:
             return
 
         async with self._client.messages.stream(
-            model=self.model,
+            model=self._wire_model,
             system=CLARIFY_SYSTEM_PROMPT,
             messages=[*history, {"role": "user", "content": message}],
             # One short question; no thinking needed, and no tools are passed

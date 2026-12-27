@@ -124,6 +124,9 @@ async def health() -> dict:
         "service": "twiggy",
         "mcp": "/mcp",
         "model": settings.genie_model,
+        # Which service is actually billed for a turn - answerable from the
+        # live link rather than from whoever last edited the env vars.
+        "model_provider": settings.model_provider,
         "agent_configured": bool(settings.anthropic_api_key),
         "max_agent_steps": settings.genie_max_steps,
         "enforce_open_hours": settings.enforce_open_hours,

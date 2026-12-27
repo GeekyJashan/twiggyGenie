@@ -7,6 +7,7 @@ description can change the outcome.
 """
 
 from app.policy.allergens import (
+    ambiguous_allergens,
     allergen_conflicts,
     check_allergens,
     effective_allergens,
@@ -52,6 +53,7 @@ __all__ = [
     "UserProfile",
     "Verdict",
     "allergen_conflicts",
+    "ambiguous_allergens",
     "as_untrusted_block",
     "assert_dish_allowed",
     "assert_restaurant_open",

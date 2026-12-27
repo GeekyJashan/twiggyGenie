@@ -50,6 +50,47 @@ _EXCLUSION = re.compile(
 )
 
 
+#: Words that name more than one food, where only some are allergens.
+#: "nut" is the live case: a peanut-allergic user may eat cashew, so
+#: refusing "I want nuts" outright denies them 32 tree-nut dishes in
+#: Bengaluru alone - and agreeing to it risks the one they cannot have.
+#: Neither answer is right, so the honest move is to ask which.
+_AMBIGUOUS: dict[str, tuple[str, ...]] = {
+    "nut": ("peanut", "tree_nut"),
+    "nuts": ("peanut", "tree_nut"),
+    "nutty": ("peanut", "tree_nut"),
+    # Covers fish, which is in nobody's allergen list here.
+    "seafood": ("shellfish", "fish"),
+}
+
+
+def ambiguous_allergens(text: str, profile_allergens) -> frozenset[str]:  # noqa: ANN001
+    """Allergens a vague word *might* mean, when it might also mean something safe.
+
+    Returns the user's own allergens that are a **proper subset** of what the
+    word could mean. Allergic to peanut but not tree nut, "nut" is ambiguous
+    and worth one question. Allergic to both, it is not ambiguous at all -
+    it is a plain conflict, and ``requested_allergens`` reports it.
+
+    Empty when the word is unambiguous or the user has no stake in it, so a
+    caller can treat a non-empty result as "ask, do not guess".
+    """
+    if not profile_allergens or not text:
+        return frozenset()
+    lowered = _EXCLUSION.sub(" ", text.lower())
+    mine = frozenset(profile_allergens)
+
+    out: set[str] = set()
+    for term, meanings in _AMBIGUOUS.items():
+        if not re.search(rf"\b{re.escape(term)}\b", lowered):
+            continue
+        overlap = mine & frozenset(meanings)
+        # A proper subset: some of what they said is unsafe, some is fine.
+        if overlap and overlap != frozenset(meanings):
+            out |= overlap
+    return frozenset(out)
+
+
 def requested_allergens(text: str, profile_allergens) -> frozenset[str]:  # noqa: ANN001
     """Which of this user's own allergens does their request name?
 
@@ -81,7 +122,14 @@ def requested_allergens(text: str, profile_allergens) -> frozenset[str]:  # noqa
     named |= frozenset(
         a for a in profile_allergens if a.replace("_", " ") in lowered
     )
-    return frozenset(profile_allergens) & named
+    # A vague word stops being vague when every food it could mean is one
+    # the user reacts to: "nuts" to someone allergic to peanut *and* tree
+    # nut is a plain conflict, not a question.
+    mine = frozenset(profile_allergens)
+    for term, meanings in _AMBIGUOUS.items():
+        if re.search(rf"\b{re.escape(term)}\b", lowered) and frozenset(meanings) <= mine:
+            named |= frozenset(meanings)
+    return mine & named
 
 
 def effective_allergens(dish: DishFacts) -> frozenset[str]:

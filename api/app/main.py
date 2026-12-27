@@ -192,6 +192,7 @@ async def health() -> dict:
         # The web app reads this to decide whether to draw swap chips,
         # so the server stays the single source of truth for the flag.
         "enable_swap": settings.enable_swap,
+        "genie_thinking": settings.genie_thinking,
     }
 
 

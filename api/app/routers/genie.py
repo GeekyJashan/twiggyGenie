@@ -24,6 +24,11 @@ class ChatIn(BaseModel):
     #: client owns the transcript; the cart and confirmation state are read
     #: from the database, so nothing security-relevant is client-supplied.
     history: list[dict[str, Any]] = Field(default_factory=list)
+    #: Override extended thinking for this turn. None uses the server
+    #: default. Safe to let a client set: thinking changes how well the
+    #: model chooses, never what it is allowed to do - every guardrail runs
+    #: below the tool boundary regardless.
+    thinking: bool | None = None
 
 
 def _sse(event: str, data: dict) -> str:
@@ -47,7 +52,7 @@ async def chat(body: ChatIn, user: UserDep, authorization: str = Header(None)):
     if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
 
-    genie = Genie()
+    genie = Genie(thinking=body.thinking)
     history = _clean_history(body.history)
 
     async def events() -> AsyncIterator[str]:

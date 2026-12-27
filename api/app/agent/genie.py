@@ -377,12 +377,21 @@ def _root_cause(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {exc}" if not str(exc) else str(exc)
 
 class Genie:
-    def __init__(self, base_url: str | None = None, model: str | None = None) -> None:
+    def __init__(
+        self,
+        base_url: str | None = None,
+        model: str | None = None,
+        *,
+        thinking: bool | None = None,
+    ) -> None:
         self.base_url = (base_url or settings.agent_mcp_base_url).rstrip("/")
         self.model = model or settings.genie_model
         # The SDK retries overloads, rate limits, 5xx and connection errors
         # with its own backoff. A model call is a read as far as our data is
         # concerned, so repeating one is always safe.
+        #: Extended thinking for the ordering loop. The clarify turn never
+        #: uses it - one short question needs no deliberation.
+        self.thinking = settings.genie_thinking if thinking is None else thinking
         self._client = provider.build_client()
         # Bedrock namespaces model ids; the plain name is kept on `self.model`
         # for reporting, and only the wire id is translated.
@@ -592,7 +601,12 @@ class Genie:
                 messages=messages,
                 # Thinking and effort are shaped per model: adaptive thinking
                 # is 4.6+, and output_config.effort errors on Haiku 4.5.
-                **build_params(self.model, max_tokens=8192, effort="medium"),
+                **build_params(
+                    self.model,
+                    max_tokens=8192,
+                    effort="medium",
+                    want_thinking=self.thinking,
+                ),
             ) as stream:
                 async for text in stream.text_stream:
                     emitted_text = True

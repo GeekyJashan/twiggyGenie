@@ -695,7 +695,17 @@ measured 54:1 input-to-output ratio. One cache breakpoint on the last tool
 covers the whole stable prefix. Arithmetic says a cached iteration costs
 $0.0019 against $0.0055.
 
-**Thinking — measured, and smaller than it looked.** Extended thinking is
+**Thinking — measured twice, and the second measurement reversed the
+first.** A single-turn comparison suggested it bought little; a full
+40-intent run says otherwise — **39/40 with it on against 38/40 across
+three runs without**, for 0.8s and no extra cost. The original worry that
+thinking dominated latency came from token counts: a turn reports 400-580
+output tokens against a ~31-token reply, so it *looked* like most of the
+wait. The runs that were genuinely slow (12.5s) were slow because they made
+**5 tool calls per intent**, which profile injection and loopback removed.
+It is on by default, with a Fast/Thinking toggle in the composer.
+
+**The earlier reading, kept for honesty.** Extended thinking is
 counted as output tokens, and a turn reported 400–580 of them against a
 ~31-token reply, which made it look dominant. Measured properly it is
 ~30–60% more output with thinking on, worth perhaps 0.5–1s — real, but

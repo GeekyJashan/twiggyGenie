@@ -175,8 +175,8 @@ def _flatten_tool_result(result) -> str:  # noqa: ANN001
 # --------------------------------------------------------------------------
 
 
-async def _turn_context(user: User) -> tuple[bool, str | None, int]:
-    """(cart_is_empty, live confirmation id, item count) from the database.
+async def _turn_context(user: User) -> tuple[bool, str | None, int, bool]:
+    """(cart_is_empty, confirmation id, item count, has order history).
 
     The id matters because conversation history is text only: the previous
     turn's tool results are not replayed to the model, so it cannot remember
@@ -189,8 +189,12 @@ async def _turn_context(user: User) -> tuple[bool, str | None, int]:
         confirmation = await order_service.live_confirmation(session, user)
         confirmation_id = confirmation.id if confirmation else None
         item_count = view.item_count
+        # Whether there is a history to answer "what should I eat?" from.
+        # The same sentence is a question for a new user and a request for
+        # a recommendation from someone with orders on file.
+        past = await order_service.list_for_user(session, user.id, limit=1)
         await session.commit()
-    return view.is_empty, confirmation_id, item_count
+    return view.is_empty, confirmation_id, item_count, bool(past)
 
 
 def _allergen_refusal(conflict: frozenset[str]) -> str:
@@ -460,7 +464,12 @@ class Genie:
         history = list(history or [])
         result = TurnResult(model=self.model)
 
-        cart_is_empty, confirmation_id, cart_items = await _turn_context(user)
+        (
+            cart_is_empty,
+            confirmation_id,
+            cart_items,
+            has_history,
+        ) = await _turn_context(user)
         affirmed = is_affirmation(message)
 
         # Did they just ask for one of their own allergens? Read from their
@@ -476,6 +485,7 @@ class Genie:
             message,
             cart_is_empty=cart_is_empty,
             has_prior_context=bool(history),
+            has_order_history=has_history,
         )
         result.gate_reason = gate.reason
 

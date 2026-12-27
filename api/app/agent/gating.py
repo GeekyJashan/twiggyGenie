@@ -72,9 +72,36 @@ _DEFER_TO_HISTORY = (
 )
 
 
-def defers_to_history(text: str) -> bool:
-    """Whether the request leans on what the user ordered before."""
-    return any(p.search(text or "") for p in _DEFER_TO_HISTORY)
+#: Vague on their face, but answerable the moment the user has an order
+#: history - "what should I eat" has no answer for a new user and an
+#: obvious one for somebody with eight orders on file.
+_ANSWERABLE_FROM_HISTORY = (
+    re.compile(r"\bwhat (should|shall|can|do) i (eat|order|have|get)\b", re.I),
+    re.compile(r"\bwhat do you (recommend|suggest)\b", re.I),
+    re.compile(r"\b(according|acc) to my (taste|preference)", re.I),
+    re.compile(r"\bmy (taste|preference)s?\b", re.I),
+    re.compile(r"\brecommend (me )?something\b", re.I),
+    re.compile(r"\bsomething i (would )?like\b", re.I),
+    re.compile(r"\bpick (something )?for me\b|\byou (choose|decide|pick)\b", re.I),
+)
+
+
+def defers_to_history(text: str, *, has_order_history: bool = False) -> bool:
+    """Whether the request leans on what the user ordered before.
+
+    ``has_order_history`` matters because the same sentence changes meaning
+    with it. "What should I eat?" from a new user is genuinely unanswerable
+    and deserves a question; from someone with eight past orders it is a
+    request for a recommendation, and get_preferences can answer it. Asking
+    a returning customer what they feel like, when they have ordered the
+    same dish five times, is worse service rather than safer service.
+    """
+    text = text or ""
+    if any(p.search(text) for p in _DEFER_TO_HISTORY):
+        return True
+    return has_order_history and any(
+        p.search(text) for p in _ANSWERABLE_FROM_HISTORY
+    )
 
 #: Direct commands about the cart or an order. Short, so the word-count
 #: heuristic reads them as vague, but each one names exactly what to do -
@@ -198,6 +225,7 @@ def needs_clarification(
     *,
     cart_is_empty: bool,
     has_prior_context: bool,
+    has_order_history: bool = False,
 ) -> Gate:
     """Decide whether this turn must be a question instead of an action.
 
@@ -218,8 +246,10 @@ def needs_clarification(
         return Gate(False, "direct_command")
 
     # "my usual" is vague on its face but fully actionable: the history
-    # names the dish. Treated as act so the agent can offer it.
-    if defers_to_history(text):
+    # names the dish. So is "what should I eat" - once there *is* a
+    # history to answer from. Treated as act so the agent can offer
+    # something instead of asking a returning customer to start over.
+    if defers_to_history(text, has_order_history=has_order_history):
         return Gate(False, "defers_to_history")
 
     # An edit with no referent.

@@ -130,6 +130,30 @@ export async function getCart(token: string) {
   );
 }
 
+export interface ServerConfig {
+  enable_swap: boolean;
+}
+
+/**
+ * Feature flags, read from the server once at startup.
+ *
+ * The swap chips are drawn from search results the browser already has, so
+ * the frontend could decide this alone - but then the flag would live in
+ * two places and could disagree. The server owns it; this asks.
+ *
+ * Defaults to everything off if the call fails, because a missing answer
+ * should not switch a feature on.
+ */
+export async function getConfig(): Promise<ServerConfig> {
+  try {
+    const response = await fetch(`${API_BASE}/health`);
+    const data = await response.json();
+    return { enable_swap: Boolean(data?.enable_swap) };
+  } catch {
+    return { enable_swap: false };
+  }
+}
+
 /**
  * Revoke this bearer token server-side.
  *

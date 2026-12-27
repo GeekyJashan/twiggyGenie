@@ -3,6 +3,7 @@ import {
   cancelOrder,
   chat,
   clearCart,
+  getConfig,
   signOut,
   getCart,
   getOrders,
@@ -87,6 +88,9 @@ export default function App() {
   const [pastOrders, setPastOrders] = useState<Order[]>([]);
   // Only meaningful below 1000px, where the rail collapses into a drawer.
   const [railOpen, setRailOpen] = useState(false);
+  // Server-owned feature flags; swap chips stay off unless the API
+  // says otherwise, so the flag cannot disagree between the two halves.
+  const [swapEnabled, setSwapEnabled] = useState(false);
 
   // Voice. Input is push-to-talk; output is a preference that sticks,
   // because having every reply read aloud is a strong opinion either way.
@@ -108,6 +112,10 @@ export default function App() {
   // The voice list loads asynchronously; ask for it now so the first spoken
   // reply already has the Indian voice rather than the default American one.
   useEffect(primeVoices, []);
+
+  useEffect(() => {
+    void getConfig().then((c) => setSwapEnabled(c.enable_swap));
+  }, []);
 
   // Restore the last active session so a refresh does not lose the cart.
   useEffect(() => {
@@ -509,9 +517,10 @@ export default function App() {
                             // order, not an edit.
                             const placed = Boolean(bill.order_id);
                             const inCart = new Set(bill.items.map((i) => i.dish_id));
-                            const alts = placed
-                              ? []
-                              : alternativesFromCalls(turn.calls, inCart);
+                            const alts =
+                              placed || !swapEnabled
+                                ? []
+                                : alternativesFromCalls(turn.calls, inCart);
                             return (
                               <>
                                 <Bill data={bill} />

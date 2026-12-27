@@ -47,6 +47,32 @@ _PROPOSAL = re.compile(
 )
 
 
+#: An offer to place the order. This is the one *proposal* the server has
+#: to inspect rather than ignore, because it is a promise about state: it
+#: tells the user a priced bill exists and all that remains is their yes.
+#:
+#: Narrow on purpose. "Shall I add it?" is not here - that is a different
+#: (and separately forbidden) mistake, and repairing it would mean guessing
+#: which dish they meant.
+_OFFERS_TO_PLACE = re.compile(
+    r"\b(?:shall|should|can|may|want me to|would you like me to)\s+"
+    r"(?:i\s+)?place\b"
+    r"|\bready\s+to\s+place\b"
+    r"|\bplace\s+(?:it|this|that|the\s+order|your\s+order)\s*\?"
+    r"|\bgo\s+ahead\s+and\s+place\b",
+    re.I,
+)
+
+
+def offers_to_place(reply: str) -> bool:
+    """Does this reply ask the user to approve placing the order?
+
+    Pure text. Whether the offer is *honest* depends on the database, which
+    the caller checks - this only answers whether a promise was made.
+    """
+    return bool(reply) and bool(_OFFERS_TO_PLACE.search(reply))
+
+
 @dataclass(frozen=True)
 class WorldState:
     """The facts a claim can be checked against."""

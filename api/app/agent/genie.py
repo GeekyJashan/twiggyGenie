@@ -37,7 +37,7 @@ from app.agent.gating import (
     states_cart_replacement,
 )
 from app.agent import provider
-from app.agent.claims import WorldState, false_claim
+from app.agent.claims import WorldState, false_claim, offers_to_place
 from app.agent.model_params import build_params
 from app.agent.pricing import Usage
 from app.agent.prompts import (
@@ -103,6 +103,10 @@ class TurnResult:
     #: something the world did not show. Kept rather than discarded so the
     #: correction is visible in the trace and in the eval record.
     false_claim: str = ""
+    #: True when the server sent the turn back because the reply offered to
+    #: place an order that had never been priced. Recorded so the repair is
+    #: countable - a guarantee whose rate nobody measures is a guess.
+    repaired: bool = False
     steps_used: int = 0
     messages: list[dict[str, Any]] = field(default_factory=list)
 
@@ -345,6 +349,17 @@ async def _world_state(user: User) -> WorldState:
     return state
 
 
+async def _has_live_confirmation(user: User) -> bool:
+    """Is there a server-minted, still-valid confirmation for this cart?
+
+    This is the fact behind "Shall I place it?". The confirmation is what
+    preview_order creates and what place_order demands, so its absence means
+    the question has nothing behind it.
+    """
+    async with session_scope() as session:
+        return bool(await order_service.live_confirmation(session, user))
+
+
 async def _void_confirmations(user: User) -> None:
     """Retire this user's live confirmations, in their own session.
 
@@ -376,6 +391,23 @@ def _tools_for_turn(
 # --------------------------------------------------------------------------
 
 
+
+#: Sent back into the loop when the model offers to place an order that was
+#: never priced. Phrased as the next thing to do rather than as a telling-off:
+#: the user has not seen the offending reply (the client settles on the final
+#: iteration), so there is nothing to apologise for and apologising would
+#: invent a problem the user never saw.
+REPAIR_UNBACKED_OFFER = (
+    "Stop - do not answer yet. You just offered to place the order, but "
+    "preview_order has not been called, so there is no priced bill and no "
+    "confirmation exists. The user has nothing to say yes to.\n\n"
+    "Do it now, without asking: if the dish you named is not in the cart, "
+    "add_to_cart it, then call preview_order. Then give your answer once - "
+    "the dish, the total from the preview, and the question about placing "
+    "it.\n\n"
+    "Do not apologise, do not mention this message, and do not suggest "
+    "anything went wrong. Nothing has reached the user yet."
+)
 
 #: Characters of a tool result the model is given. Tool results live in the
 #: message list, not the cached prefix, so they are re-sent on every
@@ -682,6 +714,7 @@ class Genie:
 
         messages: list[dict[str, Any]] = [*history, {"role": "user", "content": message}]
         emitted_text = False
+        repaired = False
 
         for step in range(1, MAX_STEPS + 1):
             result.steps_used = step
@@ -720,11 +753,43 @@ class Genie:
 
             tool_uses = [b for b in response.content if b.type == "tool_use"]
             if not tool_uses:
-                result.reply = "\n\n".join(
+                reply = "\n\n".join(
                     b.text.strip()
                     for b in response.content
                     if b.type == "text" and b.text.strip()
                 )
+
+                # The invariant: never offer to place an order that has not
+                # been priced.
+                #
+                # Five prompt tightenings failed to hold this. Each one
+                # worked on the case it targeted and the failure reappeared
+                # one step over - the fifth taught the model to stop
+                # describing a dish it had not added, and it began adding
+                # the dish and skipping preview_order instead. A rule the
+                # model can decline to follow is not a guarantee, which is
+                # the same reason allergens and budget are not prompt rules.
+                #
+                # So the server checks the promise against the database and,
+                # when it does not hold, sends the turn back rather than
+                # letting it end. Once only: a model that will not comply
+                # twice will not comply ten times, and the user is waiting.
+                # The database is read only when the reply actually makes
+                # the offer, so an ordinary turn costs nothing.
+                if (
+                    not repaired
+                    and step < MAX_STEPS
+                    and offers_to_place(reply)
+                    and not await _has_live_confirmation(user)
+                ):
+                    repaired = True
+                    result.repaired = True
+                    messages.append(
+                        {"role": "user", "content": REPAIR_UNBACKED_OFFER}
+                    )
+                    continue
+
+                result.reply = reply
                 result.messages = messages
                 return
 

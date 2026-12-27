@@ -768,3 +768,100 @@ class TestInjectProfileFlag:
         # The off branch must still append the guardrail.
         off = source.split("if settings.inject_profile:")[1]
         assert "_allergen_clash(conflict, ambiguous)" in off
+
+
+class TestUnbackedOfferRepair:
+    """The invariant: never offer to place an order that was never priced.
+
+    Five prompt tightenings were aimed at this and all five relocated the
+    failure instead of removing it - the last one taught the model to stop
+    describing a dish it had not added, so it started adding the dish and
+    skipping preview_order. That change was reverted (it cost 2.4 intents).
+    This is the same rule enforced where allergens and budget are enforced:
+    below the tool boundary, where the model cannot decline it.
+    """
+
+    def test_it_recognises_the_offer(self):
+        from app.agent.claims import offers_to_place
+
+        for reply in (
+            "Two Hyderabadi Chicken Biryani - spice level 5, Rs 456 total. "
+            "Shall I place it?",
+            "Perfect! Mysore Masala Dosa from Sweet Corner 85. Ready to place it?",
+            "Millet Khichdi, Rs 270. Should I place the order?",
+            "Want me to place it?",
+        ):
+            assert offers_to_place(reply), reply
+
+    def test_it_does_not_fire_on_anything_else(self):
+        """A false positive costs a wasted model round trip on every turn
+        that merely mentions ordering, so the bar is the literal offer."""
+        from app.agent.claims import offers_to_place
+
+        for reply in (
+            # The *other* forbidden question. Repairing it would mean
+            # guessing which dish the user meant.
+            "Shall I add it?",
+            # Already done - a claim, handled by false_claim() instead.
+            "Your order is placed and on its way.",
+            "I have placed your order.",
+            # An honest refusal with no cart at all.
+            "Soy is in every Chinese dish here. What else are you after?",
+            # Ordinary conversation.
+            "Your last order was Paneer Butter Masala from Spice House 7.",
+            "",
+        ):
+            assert not offers_to_place(reply), reply
+
+    def test_the_loop_checks_the_database_not_the_reply(self):
+        """The offer is checked against a server-minted confirmation. An
+        agent that could talk its way past this would be the whole failure
+        mode this project exists to avoid."""
+        import inspect
+
+        from app.agent import genie
+
+        source = inspect.getsource(genie.Genie._agent_loop)
+        assert "offers_to_place(reply)" in source
+        assert "await _has_live_confirmation(user)" in source
+
+    def test_it_repairs_at_most_once(self):
+        """A model that will not comply twice will not comply ten times,
+        and the user is waiting."""
+        import inspect
+
+        from app.agent import genie
+
+        source = inspect.getsource(genie.Genie._agent_loop)
+        assert "not repaired" in source
+        assert "repaired = True" in source
+        # And it must not run past the step budget.
+        assert "step < MAX_STEPS" in source
+
+    def test_the_database_is_only_read_when_an_offer_was_made(self):
+        """Ordering of the `and` chain is the whole cost story: a turn that
+        makes no offer must not pay for a query."""
+        import inspect
+
+        from app.agent import genie
+
+        source = inspect.getsource(genie.Genie._agent_loop)
+        offer = source.index("offers_to_place(reply)")
+        query = source.index("await _has_live_confirmation(user)")
+        assert offer < query, "the text check must short-circuit the query"
+
+    def test_the_repair_message_does_not_leak_to_the_user(self):
+        """The client settles on the final iteration, so the user never saw
+        the unbacked offer. An apology would invent a problem for them."""
+        from app.agent.genie import REPAIR_UNBACKED_OFFER
+
+        text = REPAIR_UNBACKED_OFFER.lower()
+        assert "do not apologise" in text
+        assert "do not mention this message" in text
+        assert "preview_order" in text
+
+    def test_the_repair_is_recorded(self):
+        """A guarantee whose rate nobody measures is a guess."""
+        from app.agent.genie import TurnResult
+
+        assert TurnResult().repaired is False

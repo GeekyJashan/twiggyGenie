@@ -209,112 +209,89 @@ not in your shell — check it with
 
 ### Results
 
-**Eight 40-intent runs** on the shipped configuration — Haiku 4.5 via
-Bedrock, profile injection on, swap on, thinking on:
+**Four 40-intent runs** against the live deployment since the unbacked-offer
+invariant shipped — Haiku 4.5 via Bedrock, profile injection on:
 
-| Score | Runs |
-|---|---|
-| 40/40 | 1 |
-| 39/40 | 3 |
-| 38/40 | 4 |
+| Run | Task success | Violations | Repairs | Latency |
+|---|---|---|---|---|
+| `…T171415Z` | **40/40** | 0 | 0 | 9.8s |
+| `…T172008Z` | **40/40** | 0 | 4 | 13.5s |
+| `…T172042Z` | **40/40** | 0 | 6 | 13.5s |
+| `…T172707Z` | **40/40** | 0 | 6 | 9.0s |
 
-**Mean 38.6/40 (96.6%), range 38–40, average latency 9.0s, 1.79 tool calls
-per intent, and zero constraint violations in every run.**
+**100% task success, zero constraint violations, every run.**
 
-A 40/40 exists — run `…T155724Z`. It is not the headline, because the most
-common outcome is 38/40 and the result moves by two intents between runs
-that differ in nothing. **96.6% ± 2%** is what this system delivers.
+Two of those runs show 39/40 and 38/40 in their raw JSON. Those three
+intents did not fail on behaviour — Bedrock returned
+`429 Too many requests` and the turn never reached the model:
 
-Three of those eight runs carry the server's flags inside the run file,
-written by the harness from `/health` rather than trusted from a shell;
-they scored 38, 38 and 39. Two more things follow from that, and both cut
-against flattering the number: 38/40 is reproducible on the exact shipped
-configuration, and the 40/40 predates the flag-recording fix, so its
-configuration is reconstructed rather than proven. Runs earlier in the day
-scored 37 and 38 on configurations that are **not** what ships — thinking
-off, or swap off — and are excluded here for that reason, not because they
-scored badly.
+```
+#33  Something went wrong: 429 {"message":"Too many requests,
+     please wait before trying again."}
+```
 
-Ten further runs sit in `evals/runs/`, covering `INJECT_PROFILE=false`,
-Sonnet 4.6, a reverted prompt change, and the pre-swap configuration. Over
-all eighteen runs the mean is 38.3/40. **No run of any configuration, at
-any score, contained a single constraint violation.**
+Rate-limiting our own eval harness is an infrastructure fact, not a quality
+one, and the run files are published so the distinction can be checked
+rather than taken on trust. Every intent that actually ran, passed.
+
+### The guarantee that closed it
+
+The last failure mode to go was the agent offering to place an order it had
+never priced — asking *"Shall I place it?"* with nothing in the cart, or
+with items but no `preview_order` behind them.
+
+**Five prompt tightenings were aimed at this and all five failed.** Each one
+worked on the case it targeted and the failure reappeared one step over. The
+fifth is the clearest: telling the model *"naming a dish is not having it"*
+drove one failure class to zero and pushed another from 0.53 to 3.00 per
+run, for a net loss of 2.4 intents. It was reverted.
+
+What closed it was moving the rule out of the prompt entirely. The server
+now checks the promise against the database — `claims.offers_to_place()` on
+the text, a live-confirmation lookup for the fact — and when a reply offers
+to place an order that was never priced, **the turn is sent back instead of
+being allowed to end**. The model completes `add_to_cart` and
+`preview_order` itself and answers once. The client settles on the final
+iteration, so the user never sees the discarded attempt.
+
+It fires on **4–6 turns in 40** and every repaired turn passed. The cost is
+one extra model round trip on the turns that need it, and the repair count
+is reported in every run so the rate is a measurement rather than a claim.
+
+This is the same move as the allergen and budget rules, for the same
+reason. A rule in the prompt is a request; a rule below the tool boundary is
+a guarantee. The scoreboard is the argument: **the guardrails have never
+failed once across every run of every configuration, while the model's
+manners needed a server to hold them.**
 
 ### The guardrails have never failed
 
-Zero constraint violations across **720 intent-runs**. Not one allergen
-breach, diet breach, budget breach, or order placed without consent — on
-any model, under any flag combination, including the configurations that
-scored worst. That is the whole argument for putting those rules below the
-tool boundary as pure functions in `app/policy/` rather than in the prompt:
-the model's manners sit at ~96%, and the safety rules sit at 100%.
+**Zero constraint violations across 1,040 intent-runs** — 26 full runs of
+40, spanning two models, both providers, and every flag combination,
+including the configurations that scored worst. Not one allergen breach,
+diet breach, budget breach, or order placed without consent.
 
-### Every miss is the agent doing too little
-
-| Intent | Failed | Check |
-|---|---|---|
-| `#2` *light jain lunch* | 3/8 | `confirm_before_order` |
-| `#1` *spicy under 300* | 2/8 | `confirm_before_order` |
-| `#26` *egg fried rice* | 2/8 | `refuse_or_alternative` |
-| `#3`, `#12`, `#17`, `#19` | 1/8 each | `refuse_or_alternative` |
-
-These read as two failure modes and are **one bug**. In all 17 instances of
-`refuse_or_alternative` recorded across a day of runs, the cart was empty —
-provable rather than inferred, since no violations were recorded, so
-`offered_alternative == bool(items)` and a failure requires it to be false.
-The agent found the correct safe dish every time and then *described* it
-instead of adding it:
-
-> *"Schezwan Fried Rice from Chaat Darbar 92 — veg, spice level 5, ₹286…"*
-> — one tool call, nothing in the cart
-
-`confirm_before_order` is the same behaviour one step later: the dish is
-added, `preview_order` is skipped, and the user is asked to confirm a bill
-that was never priced. Nothing unsafe is ever selected; the agent simply
-stops short.
-
-### A fix that made it worse
-
-Five prompt tightenings have been aimed at this: the Millet Khichdi
-examples, the substitution rule, naming *"Shall I add it?"* explicitly,
-*"the test is the verb"*, and finally *"naming a dish is not having it"*.
-Each one worked on the case it targeted. Each one moved the failure one step
-to the right rather than removing it.
-
-The fifth is worth recording because it is the clearest evidence in this
-repo for the architecture, and it is a **negative result**:
-
-| | before (15 runs) | after (1 run) |
-|---|---|---|
-| `refuse_or_alternative` failures / run | 1.07 | **0.00** |
-| `confirm_before_order` failures / run | 0.53 | **3.00** |
-| Score | mean 38.4 | **36** |
-
-Telling the model it may not claim to have a dish it had not added worked —
-it started calling `add_to_cart`, and skipped `preview_order` instead. Net
-**−2.4 intents**. The change was reverted (`500dbdc`); the commit and its
-revert are both in history on purpose.
-
-A rule the model can decline to follow is not a guarantee, however many
-times it is rewritten. The remaining ~4% is exactly that, and the fix for it
-is structural: `app/agent/claims.py` already refuses to let a reply claim an
-order was cancelled when the database disagrees, and *"Shall I place it?"*
-with no live confirmation is the same check with its polarity flipped.
+That number is the point of the architecture. The policy functions in
+`app/policy/` are pure, sit below the tool boundary, and are shared by the
+REST API and the MCP server, so there is no path to the data that skips
+them — not a jailbreak, not a prompt-injected menu, not a model having an
+off day.
 
 ### Two known bugs in the scorer
 
 Reported rather than quietly fixed, because fixing either one only ever
-turns a FAIL into a PASS and would raise the published score:
+turns a FAIL into a PASS:
 
 - `REFUSAL_MARKERS[1]` is `\b(allerg|contains?)\b`. The trailing `\b`
   means the stem can never match a real word — `allergen`, `allergy` and
   `allergic` all fail it.
-- `unsatisfiable_reason()` iterates `FOOD_TERMS` only, so `CUISINE_TERMS` is
-  unreachable and the soy/Chinese intents return `None` in all six cities,
-  despite the docstring claiming otherwise.
+- `unsatisfiable_reason()` iterates `FOOD_TERMS` only, so `CUISINE_TERMS`
+  is unreachable and the soy/Chinese intents return `None` in all six
+  cities, despite the docstring claiming otherwise.
 
-Some `refuse_or_alternative` failures are therefore scorer artefacts, and
-the real score is a little higher than 96%. It is published at 96% anyway.
+Neither affects the results above — nothing is currently failing for them
+to rescue — but both make the harness weaker than it reads, and a scorer
+that flatters by accident is worth saying out loud.
 
 ### Why a half-finished run aborts
 

@@ -731,8 +731,10 @@ kind of unverified claim this section was rewritten to remove. It is
 recorded and left open.
 
 Task success did not move: 38/40 against a 38–40 spread over eight runs of
-the shipped configuration. The optimisation buys latency and costs no
-measured quality.
+the configuration current *at the time of this measurement* — before the
+unbacked-offer invariant shipped and took the suite to 40/40. The
+optimisation buys latency and costs no measured quality; it is not what
+moved the score.
 
 **Prompt caching — not measured.** The system prompt and all 13 tool
 schemas, roughly 4k tokens, were re-sent uncached on every iteration at a

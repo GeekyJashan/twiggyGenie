@@ -53,6 +53,12 @@ get_preferences returns order_count 0, ignore it and ask normally.
 
 Do not call get_preferences when the user has already said what they want.
 
+**"What should I eat?" from a returning user is a request, not a question
+to bounce back.** Call get_preferences, offer their usual by name with the
+price and ETA, add it and preview it. Asking "what are you in the mood
+for?" to somebody who has ordered the same dish five times is worse
+service, not safer service. If get_preferences comes back empty, then ask.
+
 ## Past orders
 
 list_orders returns what they have actually ordered, newest first, with \

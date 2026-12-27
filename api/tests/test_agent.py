@@ -420,15 +420,31 @@ class TestEveryModelCallKnowsTheUser:
 
     def test_every_system_prompt_carries_the_profile(self):
         """Either directly, or via the cached wrapper that builds it."""
-        source = inspect.getsource(__import__("app.agent.genie", fromlist=["x"]))
+        from app.agent import genie
+
+        tree = ast.parse(inspect.getsource(genie))
         for call in self._model_calls():
             system = next(k.value for k in call.keywords if k.arg == "system")
             rendered = ast.unparse(system)
             assert "_profile_block" in rendered or "cached_system" in rendered, (
                 f"system={rendered} does not include the profile"
             )
-        # cached_system must itself be built from a profile-bearing string.
-        assert "_profile_block(user, conflict)" in source
+
+        # Whatever `system` the cached path wraps must itself be built from
+        # the profile. Checked structurally, not by matching an argument
+        # list - the signature is allowed to grow.
+        builds_profile = [
+            ast.unparse(node.value)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Assign)
+            and any(
+                isinstance(t, ast.Name) and t.id == "system" for t in node.targets
+            )
+        ]
+        assert builds_profile, "no `system = ...` assignment found"
+        assert all("_profile_block(" in b for b in builds_profile), (
+            f"a system prompt is built without the profile: {builds_profile}"
+        )
 
     def test_the_eval_path_is_the_same_path(self):
         """run_turn delegates to stream_turn, so the harness cannot measure

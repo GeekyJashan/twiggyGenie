@@ -946,3 +946,100 @@ class TestRequestedAllergens:
 
         assert "own allergen list" in CLARIFY_SYSTEM_PROMPT
         assert "do not ask a question at all" in CLARIFY_SYSTEM_PROMPT.lower()
+
+
+class TestAmbiguousAllergenWords:
+    """"nut" can mean one they react to, or one they can eat.
+
+    A peanut-allergic user asking for "nut" got a flat refusal. That is the
+    wrong answer in both directions: Bengaluru alone has 32 tree-nut dishes
+    with no peanut in them, so refusing denies them food that is safe, while
+    agreeing risks the one kind they cannot have.
+
+    Neither guess is right, so the honest move is one question - decided in
+    code, not left to the model, which had been refusing on its own
+    initiative after simply seeing "peanut" in the profile.
+    """
+
+    def test_a_partial_overlap_is_a_question(self):
+        from app.policy import ambiguous_allergens
+
+        assert set(ambiguous_allergens("i want to eat nut", ["peanut"])) == {"peanut"}
+
+    def test_allergic_to_every_meaning_is_not_a_question(self):
+        """Allergic to peanut *and* tree nut, "nut" is unambiguous - it is a
+        plain conflict, and belongs to the other check."""
+        from app.policy import ambiguous_allergens, requested_allergens
+
+        both = ["peanut", "tree_nut"]
+        assert not ambiguous_allergens("i want to eat nut", both)
+        assert set(requested_allergens("i want to eat nut", both)) == {
+            "peanut", "tree_nut"
+        }
+
+    def test_no_stake_means_no_question(self):
+        from app.policy import ambiguous_allergens
+
+        assert not ambiguous_allergens("i want to eat nut", ["dairy"])
+        assert not ambiguous_allergens("i want to eat nut", [])
+
+    def test_seafood_is_ambiguous_for_a_shellfish_allergy(self):
+        """Seafood covers fish, which is on nobody's allergen list."""
+        from app.policy import ambiguous_allergens
+
+        assert set(ambiguous_allergens("seafood please", ["shellfish"])) == {
+            "shellfish"
+        }
+
+    def test_naming_the_allergen_outright_is_not_ambiguous(self):
+        from app.policy import ambiguous_allergens, requested_allergens
+
+        assert not ambiguous_allergens("i want peanut", ["peanut"])
+        assert requested_allergens("i want peanut", ["peanut"])
+
+    def test_a_safe_specific_word_is_left_alone(self):
+        from app.policy import ambiguous_allergens, requested_allergens
+
+        assert not ambiguous_allergens("i want cashew", ["peanut"])
+        assert not requested_allergens("i want cashew", ["peanut"])
+
+    def test_excluding_nuts_is_not_a_request_for_them(self):
+        from app.policy import ambiguous_allergens
+
+        assert not ambiguous_allergens("a dessert with no nuts", ["peanut"])
+
+    def test_the_two_checks_never_both_fire(self):
+        """They lead to opposite replies - ask, or refuse - so overlapping
+        would make the instruction contradictory."""
+        from app.policy import ambiguous_allergens, requested_allergens
+
+        for text in ("i want to eat nut", "i want nuts", "seafood please",
+                     "i want peanut", "something with paneer"):
+            for allergens in (["peanut"], ["peanut", "tree_nut"], ["shellfish"],
+                              ["dairy"], []):
+                a = ambiguous_allergens(text, allergens)
+                c = requested_allergens(text, allergens)
+                assert not (a and c), f"{text!r} {allergens} fires both"
+
+    def test_the_question_reaches_the_model(self):
+        from app.agent.genie import _profile_block
+
+        user = SimpleNamespace(
+            display_name="J", city="Bengaluru", address_line="Home",
+            diet="veg", allergens=["peanut"], budget_default=500,
+        )
+        block = _profile_block(user, frozenset(), frozenset({"peanut"}))
+        assert "might mean peanut" in block
+        assert "Ask which they meant" in block
+        assert "Do not refuse outright" in block
+
+    def test_a_definite_conflict_still_refuses(self):
+        from app.agent.genie import _profile_block
+
+        user = SimpleNamespace(
+            display_name="J", city="Bengaluru", address_line="Home",
+            diet="veg", allergens=["peanut"], budget_default=500,
+        )
+        block = _profile_block(user, frozenset({"peanut"}), frozenset())
+        assert "on their own allergen list" in block
+        assert "might mean" not in block

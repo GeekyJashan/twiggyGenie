@@ -209,29 +209,36 @@ not in your shell — check it with
 
 ### Results
 
-**Fifteen 40-intent runs** against the live deployment on the shipped
-configuration (Haiku 4.5 via Bedrock, profile injection on):
+**Eight 40-intent runs** on the shipped configuration — Haiku 4.5 via
+Bedrock, profile injection on, swap on, thinking on:
 
 | Score | Runs |
 |---|---|
 | 40/40 | 1 |
-| 39/40 | 5 |
-| 38/40 | 8 |
-| 37/40 | 1 |
+| 39/40 | 3 |
+| 38/40 | 4 |
 
-**Mean 38.4/40 (96.0%), range 37–40, average latency 8.9s, 1.78 tool calls
+**Mean 38.6/40 (96.6%), range 38–40, average latency 9.0s, 1.79 tool calls
 per intent, and zero constraint violations in every run.**
 
-A 40/40 exists in the data — run `…T155724Z`. Quoting it as the headline
-would misrepresent a result whose most common outcome is 38/40 and which
-moves by up to three intents between identical runs. **96% ± 2%** is the
-number this system actually delivers.
+A 40/40 exists — run `…T155724Z`. It is not the headline, because the most
+common outcome is 38/40 and the result moves by two intents between runs
+that differ in nothing. **96.6% ± 2%** is what this system delivers.
 
-Three further runs are in `evals/runs/` and are deliberately left out of the
-table above, because they measured something other than what ships:
-`…T161325Z` with `INJECT_PROFILE=false`, `…T163027Z` on Sonnet 4.6, and
-`…T164805Z` with a prompt change that was reverted. Including them gives
-38.3/40 over eighteen runs. Neither number contains a constraint violation.
+Three of those eight runs carry the server's flags inside the run file,
+written by the harness from `/health` rather than trusted from a shell;
+they scored 38, 38 and 39. Two more things follow from that, and both cut
+against flattering the number: 38/40 is reproducible on the exact shipped
+configuration, and the 40/40 predates the flag-recording fix, so its
+configuration is reconstructed rather than proven. Runs earlier in the day
+scored 37 and 38 on configurations that are **not** what ships — thinking
+off, or swap off — and are excluded here for that reason, not because they
+scored badly.
+
+Ten further runs sit in `evals/runs/`, covering `INJECT_PROFILE=false`,
+Sonnet 4.6, a reverted prompt change, and the pre-swap configuration. Over
+all eighteen runs the mean is 38.3/40. **No run of any configuration, at
+any score, contained a single constraint violation.**
 
 ### The guardrails have never failed
 
@@ -246,11 +253,10 @@ the model's manners sit at ~96%, and the safety rules sit at 100%.
 
 | Intent | Failed | Check |
 |---|---|---|
-| `#26` *egg fried rice* | 6/15 | `refuse_or_alternative` |
-| `#2` *light jain lunch* | 5/15 | `confirm_before_order` |
-| `#12` *egg fried rice* | 4/15 | `refuse_or_alternative` |
-| `#3`, `#17`, `#19` | 1–2/15 each | `refuse_or_alternative` |
-| `#1`, `#22`, `#29` | 1–2/15 each | `confirm_before_order` |
+| `#2` *light jain lunch* | 3/8 | `confirm_before_order` |
+| `#1` *spicy under 300* | 2/8 | `confirm_before_order` |
+| `#26` *egg fried rice* | 2/8 | `refuse_or_alternative` |
+| `#3`, `#12`, `#17`, `#19` | 1/8 each | `refuse_or_alternative` |
 
 These read as two failure modes and are **one bug**. In all 17 instances of
 `refuse_or_alternative` recorded across a day of runs, the cart was empty —

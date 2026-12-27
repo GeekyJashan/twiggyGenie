@@ -730,9 +730,9 @@ plausible-sounding story about shorter deliberation would be exactly the
 kind of unverified claim this section was rewritten to remove. It is
 recorded and left open.
 
-Task success did not move: 38/40 against a 37–40 spread that now covers
-fifteen runs of the shipped configuration. The optimisation buys latency
-and costs no measured quality.
+Task success did not move: 38/40 against a 38–40 spread over eight runs of
+the shipped configuration. The optimisation buys latency and costs no
+measured quality.
 
 **Prompt caching — not measured.** The system prompt and all 13 tool
 schemas, roughly 4k tokens, were re-sent uncached on every iteration at a

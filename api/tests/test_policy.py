@@ -793,9 +793,13 @@ class TestModelProvider:
     """
 
     def test_anthropic_is_the_default(self):
+        """The *declared* default, read off the field rather than from an
+        instance. `Settings()` loads api/.env, so a developer who has set
+        MODEL_PROVIDER locally would otherwise fail this - which tests
+        their machine, not the code."""
         from app.config import Settings
 
-        assert Settings().model_provider == "anthropic"
+        assert Settings.model_fields["model_provider"].default == "anthropic"
 
     def test_an_unknown_provider_is_rejected_at_startup(self):
         """A typo must fail loudly, not silently fall back and bill the
@@ -1057,7 +1061,7 @@ class TestSwapIsOptional:
     def test_off_by_default(self):
         from app.config import Settings
 
-        assert Settings().enable_swap is False
+        assert Settings.model_fields["enable_swap"].default is False
 
     def test_the_base_prompt_no_longer_demands_a_runner_up(self):
         from app.agent.prompts import SYSTEM_PROMPT
@@ -1142,7 +1146,7 @@ class TestThinkingFlag:
     def test_off_by_default(self):
         from app.config import Settings
 
-        assert Settings().genie_thinking is False
+        assert Settings.model_fields["genie_thinking"].default is False
 
     def test_it_can_be_switched_back_on(self):
         """The behaviour is kept, only the default changed."""

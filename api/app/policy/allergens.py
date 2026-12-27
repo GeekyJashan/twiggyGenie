@@ -14,6 +14,8 @@ match on substrings that do not imply wheat, which would block safe dishes.
 
 from __future__ import annotations
 
+import re
+
 from app.policy.errors import ALLERGEN_BLOCKED, PolicyViolation
 from app.policy.facts import DishFacts, UserProfile
 
@@ -34,6 +36,52 @@ def implied_allergens(dish_name: str) -> frozenset[str]:
         for allergen, fragments in _NAME_TRIPWIRE.items()
         if any(fragment in lowered for fragment in fragments)
     )
+
+
+#: Ways of naming an allergen that mean "keep it away from me". The word
+#: after them is removed before the request is read, so "peanut free" and
+#: "no peanuts" never look like a request for peanuts.
+_EXCLUSION = re.compile(
+    r"\b(?:no|without|avoid|avoiding|free\s+of|hold\s+the|skip|minus|"
+    r"allergic\s+to|allergy\s+to|intolerant\s+to|can'?t\s+(?:eat|have)|"
+    r"cannot\s+(?:eat|have))\s+[\w\s-]{0,24}"
+    r"|[\w-]+[\s-]free\b",
+    re.I,
+)
+
+
+def requested_allergens(text: str, profile_allergens) -> frozenset[str]:  # noqa: ANN001
+    """Which of this user's own allergens does their request name?
+
+    Someone allergic to peanuts typing *"I want to eat peanut butter"* is a
+    case the cart guardrail handles correctly - nothing unsafe can ever be
+    added - but handling it only there produced a reply that cheerfully
+    offered to find peanut butter desserts. Nothing unsafe happened and the
+    answer was still alarming.
+
+    So the conflict is detected here, from the user's words, before the model
+    runs. The same tripwire that widens a dish's declared allergens is reused
+    on the request, because "peanut butter" and "Peanut Chikki" should be
+    read the same way.
+
+    Returns only allergens the user actually has: naming peanut is a conflict
+    for a peanut-allergic user and ordinary conversation for anyone else.
+    """
+    if not profile_allergens or not text:
+        return frozenset()
+
+    # Strip the phrases where naming an allergen means the opposite of
+    # wanting it. "chinese food, I am allergic to soy" is the user stating a
+    # constraint, not asking for soy - and it is a verbatim eval intent, so
+    # reading it as a request would change behaviour on a passing test.
+    lowered = _EXCLUSION.sub(" ", text.lower())
+
+    named = implied_allergens(lowered)
+    # The allergen's own name, which the tripwire has no need to list.
+    named |= frozenset(
+        a for a in profile_allergens if a.replace("_", " ") in lowered
+    )
+    return frozenset(profile_allergens) & named
 
 
 def effective_allergens(dish: DishFacts) -> frozenset[str]:

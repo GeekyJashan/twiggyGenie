@@ -11,6 +11,7 @@ from app.policy.allergens import (
     check_allergens,
     effective_allergens,
     implied_allergens,
+    requested_allergens,
 )
 from app.policy.budget import (
     HIGH_VALUE_THRESHOLD,
@@ -74,6 +75,7 @@ __all__ = [
     "is_high_value",
     "new_bearer_token",
     "new_confirmation_id",
+    "requested_allergens",
     "partition_dishes",
     "require_confirmation_id",
     "sanitise",

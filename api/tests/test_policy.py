@@ -1354,3 +1354,83 @@ class TestCancelNeedsConsent:
 
         assert "Cancelling always needs a yes first" in SYSTEM_PROMPT
         assert "confirm_cancel=true" in SYSTEM_PROMPT
+
+
+class TestRecommendationNeedsHistory:
+    """"What should I eat?" means different things to different users.
+
+    From somebody with eight past orders it is a request for a
+    recommendation, and get_preferences can answer it. From a brand-new
+    user it is genuinely unanswerable and deserves a question.
+
+    The gate had no way to tell them apart, so it asked everyone - and a
+    returning customer who had ordered the same dish five times got "what
+    are you in the mood for?". That is the fourth bug traced to this gate,
+    and the first three were all fixed by adding vocabulary; this one
+    needed an input it never had.
+    """
+
+    PHRASES = [
+        "acc to my taste , what should i eat",
+        "what should i eat",
+        "what do you recommend",
+        "you pick for me",
+        "recommend something",
+        "according to my taste",
+    ]
+
+    @pytest.mark.parametrize("text", PHRASES)
+    def test_a_returning_user_gets_an_answer(self, text):
+        from app.agent.gating import needs_clarification
+
+        gate = needs_clarification(
+            text, cart_is_empty=True, has_prior_context=False,
+            has_order_history=True,
+        )
+        assert not gate.should_ask, f"{text!r} should be answered from history"
+
+    @pytest.mark.parametrize("text", PHRASES)
+    def test_a_new_user_is_still_asked(self, text):
+        """With no history there is nothing to recommend from, so the
+        question is the honest answer."""
+        from app.agent.gating import needs_clarification
+
+        gate = needs_clarification(
+            text, cart_is_empty=True, has_prior_context=False,
+            has_order_history=False,
+        )
+        assert gate.should_ask
+
+    @pytest.mark.parametrize("text", ["something nice", "hi", "anything"])
+    def test_genuinely_vague_still_asks_either_way(self, text):
+        """History does not make "something nice" actionable - it names no
+        food and defers to nothing."""
+        from app.agent.gating import needs_clarification
+
+        for history in (True, False):
+            gate = needs_clarification(
+                text, cart_is_empty=True, has_prior_context=False,
+                has_order_history=history,
+            )
+            assert gate.should_ask
+
+    @pytest.mark.parametrize("text", ["my usual", "surprise me", "a dosa please"])
+    def test_what_already_worked_still_works(self, text):
+        from app.agent.gating import needs_clarification
+
+        for history in (True, False):
+            gate = needs_clarification(
+                text, cart_is_empty=True, has_prior_context=False,
+                has_order_history=history,
+            )
+            assert not gate.should_ask
+
+    def test_the_agent_actually_passes_the_history_flag(self):
+        """A gate input nothing supplies is a gate input that does nothing."""
+        import inspect
+
+        from app.agent import genie
+
+        source = inspect.getsource(genie)
+        assert "has_order_history=has_history" in source
+        assert "list_for_user(session, user.id, limit=1)" in source

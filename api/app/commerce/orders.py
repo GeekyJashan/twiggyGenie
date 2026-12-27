@@ -22,6 +22,7 @@ from sqlalchemy.orm import selectinload
 
 from app.commerce import cart as cart_service
 from app.commerce.simulator import advance, minutes_remaining, schedule_for
+from app.config import settings
 from app.models import (
     CANCELLABLE_STATUSES,
     Cart,
@@ -287,12 +288,38 @@ async def track(
         "minutes_remaining": minutes_remaining(order),
         "delivery_address": order.delivery_address,
         "placed_at": order.placed_at.isoformat(),
-        "cancellable": order.status in {s.value for s in CANCELLABLE_STATUSES},
+        "cancellable": is_cancellable(order),
         "timeline": [
             {"status": e.status, "note": e.note, "at": e.at.isoformat()}
             for e in sorted(order.events, key=lambda e: e.at)
         ],
     }
+
+
+def is_cancellable(order, *, now: datetime | None = None) -> bool:  # noqa: ANN001
+    """Whether this order can still be cancelled.
+
+    Two ways to qualify, and the second exists only because of the demo
+    clock. The lifecycle rule is "before the kitchen commits" - PLACED or
+    ACCEPTED, the first 20% of the ETA. Under SIMULATOR_SPEEDUP=60 that is
+    4.4 real seconds on a 22-minute order, which is less time than it takes
+    to ask, so the grace window keeps the decision in human time.
+
+    A delivered or already-cancelled order is never cancellable, whatever
+    the clock says - the grace compensates for compressed time, it does not
+    undo an outcome.
+    """
+    if order.status in {OrderStatus.DELIVERED.value, OrderStatus.CANCELLED.value}:
+        return False
+    if order.status in {s.value for s in CANCELLABLE_STATUSES}:
+        return True
+    grace = settings.cancel_grace_seconds
+    if grace <= 0:
+        return False
+    placed = order.placed_at
+    if placed.tzinfo is None:
+        placed = placed.replace(tzinfo=UTC)
+    return ((now or datetime.now(UTC)) - placed).total_seconds() <= grace
 
 
 async def cancel(session: AsyncSession, user_id: str, order_id: str) -> dict:
@@ -302,7 +329,7 @@ async def cancel(session: AsyncSession, user_id: str, order_id: str) -> dict:
     if order.status == OrderStatus.CANCELLED.value:
         return await track(session, user_id, order_id)
 
-    if order.status not in {s.value for s in CANCELLABLE_STATUSES}:
+    if not is_cancellable(order):
         raise PolicyViolation(
             code=NOT_CANCELLABLE,
             rule="lifecycle",

@@ -106,6 +106,20 @@ class Settings(BaseSettings):
     # developer machine never runs it. See app/keepwarm.py.
     keep_warm_seconds: int = 600
 
+    # How long after placing an order it stays cancellable in **real**
+    # seconds, regardless of how far the simulator has advanced it.
+    #
+    # The simulator compresses the world - kitchen, rider, traffic - but it
+    # must not compress the person. Cancellation is otherwise allowed for
+    # the first 20% of the ETA, which at SIMULATOR_SPEEDUP=60 is 4.4
+    # seconds on a 22-minute order: shorter than it takes to type "cancel
+    # my order", so the feature was unreachable through conversation.
+    #
+    # At SIMULATOR_SPEEDUP=1 this never binds - 20% of a 30-minute delivery
+    # is already six minutes - so it compensates for the demo clock and
+    # changes nothing in real time.
+    cancel_grace_seconds: int = 60
+
     # M2: ETA = prep time + distance-based travel
     delivery_speed_kmph: float = 25.0
     dispatch_overhead_minutes: int = 5

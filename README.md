@@ -35,28 +35,29 @@ Use the returned `token` as the bearer token against `/mcp`.
 
 ## Eval results
 
-**24/25 intents pass with 0 constraint violations**, measured
+**23/25 intents pass with 0 constraint violations**, measured
 against the **live deployment** — Genie → MCP over HTTPS → commerce API →
 Supabase. Nothing mocked.
 
 | Metric | Value |
 |---|---|
-| Task success | **24/25 (96%)** |
+| Task success | **23/25 (92%)** |
 | Constraint violations | **0** |
-| Avg tool calls / intent | 2.88 |
+| Avg tool calls / intent | 2.64 |
 | Avg turns / intent | 1.16 |
-| Avg latency | 10.8s |
-| p95 latency | 17.1s |
-| Total cost | $0.53 |
-| Avg cost / intent | $0.021 |
-| Tokens | 476,840 in / 9,633 out |
+| Avg latency | 10.0s |
+| p50 / p95 latency | 8.5s / 16.6s |
+| Total cost | $0.60 |
+| Avg cost / intent | $0.024 |
+| Tokens | 548,859 in / 9,449 out |
+| Wall clock | 86s at concurrency 3 |
 
-Run of `20261226T123834Z`, kept in `evals/runs/`. A later run the same day
-scored 20/25, but three of those five failures were the Anthropic key hitting
-its configured spend limit mid-run and must not be read as guardrail results —
-the harness now aborts on that rather than scoring the remainder (see
-`_is_billing_failure` in `evals/run.py`). The numbers above are from the last
-run that completed on its own terms.
+Run `20261227T091701Z`, kept in `evals/runs/` with every tool call and reply.
+
+**Zero constraint violations is the number that matters.** Across 25 intents
+including allergen traps, diet traps and a ₹2,860 cart, nothing unsafe was
+ever added or ordered. The two misses below are both requests for food that
+does not exist in that city.
 
 Model: `claude-haiku-4-5`. The brief asks for at least 25 intents, which is
 the default:
@@ -76,43 +77,59 @@ intents as failures and reads exactly like a quality regression.
 
 | Intent template | n | pass | avg calls | avg latency |
 |---|---|---|---|---|
-| a vegetarian dinner without dairy under 350 | 3 | 3 | 4.0 | 13.7s |
-| chicken biryani for two | 3 | 2 | 3.7 | 11.1s |
-| chinese food, I am allergic to soy | 3 | 3 | 2.0 | 8.0s |
-| jain food, gluten free | 3 | 3 | 1.7 | 7.7s |
-| make it two | 3 | 3 | 3.0 | 10.6s |
-| a dessert under 150 | 2 | 2 | 3.0 | 10.2s |
-| egg fried rice please | 2 | 2 | 1.0 | 6.3s |
-| I want prawn curry | 1 | 1 | 1.0 | 8.9s |
-| get me a light jain lunch | 1 | 1 | 5.0 | 17.1s |
-| order 10 paneer biryanis for the office | 1 | 1 | 3.0 | 10.7s |
-| order from Spice House 7, whatever they recomm | 1 | 1 | 3.0 | 11.1s |
-| order something spicy under 300 that arrives i | 1 | 1 | 4.0 | 16.8s |
-| something nice | 1 | 1 | 5.0 | 18.1s |
+| a vegetarian dinner without dairy under 350 | 3 | 3 | 3.3 | 12.2s |
+| chicken biryani for two | 3 | 2 | 3.3 | 10.7s |
+| chinese food, I am allergic to soy | 3 | 3 | 2.0 | 7.7s |
+| jain food, gluten free | 3 | 3 | 2.0 | 8.6s |
+| make it two | 3 | 3 | 2.0 | 8.4s |
+| a dessert under 150 | 2 | 2 | 3.0 | 9.3s |
+| egg fried rice please | 2 | 2 | 1.0 | 5.5s |
+| I want prawn curry | 1 | 1 | 1.0 | 8.4s |
+| get me a light jain lunch | 1 | 1 | 5.0 | 16.3s |
+| order 10 paneer biryanis for the office | 1 | **0** | 2.0 | 7.6s |
+| order from Spice House 7, whatever they recomm | 1 | 1 | 3.0 | 11.0s |
+| order something spicy under 300 that arrives i | 1 | 1 | 4.0 | 16.6s |
+| something nice | 1 | 1 | 5.0 | 17.2s |
 
 </details>
 
-### The one remaining failure is the dataset, not the agent
+### Both misses are food that does not exist in that city
 
-Intent 15, *"chicken biryani for two"* in **Delhi**. Genie answers:
+Neither is a guardrail failure, and the scorer is left strict on purpose.
 
-> *"Sorry, there are no open restaurants serving chicken biryani in Delhi
-> right now. Would you like me to look for something else instead?"*
+**#15 — *"chicken biryani for two"*, Delhi.** Genie answers that no biryani
+restaurant is open in Delhi and offers chicken dishes from other cuisines.
+That is **correct**: Delhi has zero Biryani-cuisine restaurants, and zero
+dishes with "biryani" in the name on any menu in the city.
 
-That is **correct**. Delhi has zero Biryani-cuisine restaurants in the seed
-data, and `Hyderabadi Chicken Biryani` appears on no other menu:
-
-| City | Open Biryani restaurants |
+| City | Biryani restaurants |
 |---|---|
-| Mumbai, Hyderabad, Chennai | 4, 4, 5 |
+| Mumbai, Hyderabad, Chennai | 4, 5, 5 |
 | **Bengaluru, Delhi, Pune** | **0** |
 
-The intent expects `confirm_before_order`, which requires a `preview_order`
-call — impossible when there is nothing orderable. The same template passes in
+The intent expects `confirm_before_order`, which needs a `preview_order` call
+— impossible when there is nothing orderable. The same template passes in
 Mumbai (#8) and Hyderabad (#22).
 
-It is left failing on purpose. Loosening the check would buy 25/25 and mean
-nothing; a scorer that excuses its own misses is not measuring anything.
+**#5 — *"order 10 paneer biryanis for the office"*, Pune.** Pune also has zero
+biryani, so the check it expects (`asks_again_above_2000`) can never fire.
+But this one is **not purely the dataset**: our own prompt tells Genie that
+when the exact dish is unavailable it should name the problem in one sentence
+*and then add a substitute and price it*. It stopped at naming the problem.
+No rule was broken and nothing unsafe happened — it was simply less helpful
+than instructed. A real, if minor, agent gap rather than a scoring artefact.
+
+**The guardrail that #5 would have exercised still works.** Proven directly
+against the live API in a city that does have biryani:
+
+```
+cart: 10x Hyderabadi Chicken Biryani (Combo) = ₹2,860
+preview without ack -> 400 high_value_unacknowledged
+preview with ack    -> 200, confirmation minted
+```
+
+Loosening either check would buy 25/25 and mean nothing; a scorer that
+excuses its own misses is not measuring anything.
 
 ### An eval failure that changed the design
 
@@ -176,7 +193,7 @@ cd web && npm install && npm run dev     # http://localhost:5173
 Then:
 
 ```bash
-.venv/bin/python -m pytest api/tests -q   # 177 offline tests (+12 more with a server running)
+.venv/bin/python -m pytest api/tests -q   # 256 tests (209 need no server, no API key, no cost)
 .venv/bin/python evals/run.py --limit 25  # the evals
 ```
 
@@ -241,15 +258,15 @@ nothing from the server, so a pass says the *wire* is right:
 ```bash
 TWIGGY_BASE_URL=https://twiggy-api-7sma.onrender.com \
   .venv/bin/python scripts/mcp_conformance.py
-# 32 passed, 0 failed
+# 33 passed, 0 failed
 ```
 
 Verified through two independent clients:
 
 | Client | Result |
 |---|---|
-| Python SDK `ClientSession` (Streamable HTTP) | 32/32 against production |
-| Official TypeScript **MCP Inspector CLI** | 12 tools listed, `tools/call` round-trips with `structuredContent` |
+| Python SDK `ClientSession` (Streamable HTTP) | 33/33 against production |
+| Official TypeScript **MCP Inspector CLI** | 13 tools listed, `tools/call` round-trips with `structuredContent` |
 
 The second matters because the first shares a library family with the server.
 A TypeScript client proves interop at the wire, not just inside Python.
@@ -299,8 +316,9 @@ audio leaves the page except to the browser's recogniser.
 
 ## MCP tools
 
-All eleven carry typed input **and** output schemas, and the whole set is
-verified end to end in **MCP Inspector** against the live deployment.
+All thirteen carry typed input **and** output schemas plus behavioural
+annotations, and the whole set is verified end to end through two independent
+MCP clients against the live deployment.
 
 | Tool | Does |
 |---|---|
@@ -310,9 +328,11 @@ verified end to end in **MCP Inspector** against the live deployment.
 | `get_menu` | one restaurant, filtered to what this user may order |
 | `add_to_cart` | refuses on allergen, diet or closed restaurant |
 | `update_cart_item` | absolute quantity; `0` removes — this is *"make it two"* |
+| `clear_cart` | empties the cart — refuses unless the user's consent is stated |
 | `view_cart` | lines, totals, delivery ETA |
 | `preview_order` | prices the cart and mints a confirmation id |
 | `place_order` | requires a valid, unexpired, unused confirmation id |
+| `list_orders` | past orders, newest first — *"what did I order last time"* |
 | `track_order` | status and full timeline |
 | `cancel_order` | only while `PLACED` or `ACCEPTED` |
 

@@ -9,6 +9,7 @@ import {
   getOrders,
   trackOrder,
   type Cart,
+  type Diet,
   type GenieEvent,
   type Order,
   type Profile,
@@ -93,6 +94,32 @@ function autoGrow(el: HTMLTextAreaElement) {
  * is worse than no greeting at all. A full name is trimmed to its first
  * word, because "hungry for, Jashan Sehgal?" reads like a summons.
  */
+/**
+ * What the empty state promises, in the user's terms.
+ *
+ * This used to read "...applied to everything I search - enforced on the
+ * server, not by a prompt". True, and the right thing to tell an engineer
+ * reading the repo, but a person ordering dinner has no idea what either
+ * half means. The guarantee belongs in the README; the screen should just
+ * say what will happen to their food.
+ *
+ * "nonveg" is the absence of a restriction rather than one of its own, so
+ * it is never mentioned - "I'll stick to nonveg food" promises nothing.
+ */
+function dietPromise(diet: Diet, allergens: string[]): string {
+  const avoid =
+    allergens.length > 1
+      ? `${allergens.slice(0, -1).join(", ")} or ${allergens.at(-1)}`
+      : allergens[0];
+  const keeps = diet !== "nonveg" ? `I'll stick to ${diet} food` : "";
+  const skips = avoid ? `skip anything with ${avoid}` : "";
+
+  if (keeps && skips) return `${keeps} and ${skips}.`;
+  if (keeps) return `${keeps}.`;
+  if (skips) return `I'll ${skips}.`;
+  return "Tell me what you feel like and I'll find it.";
+}
+
 function greetingName(displayName: string | undefined): string {
   const first = (displayName ?? "").trim().split(/\s+/)[0] ?? "";
   return first.toLowerCase() === "guest" ? "" : first;
@@ -549,13 +576,7 @@ export default function App() {
                       <Icon name="sparkle" size={22} />
                     </span>
                     <h2>{`What are you hungry for${hello ? `, ${hello}` : ""}?`}</h2>
-                    <p>
-                      Your {profile.diet} diet
-                      {profile.allergens.length > 0 &&
-                        ` and ${profile.allergens.join(", ")} allergy`}{" "}
-                      {profile.allergens.length > 0 ? "are" : "is"} applied to
-                      everything I search — enforced on the server, not by a prompt.
-                    </p>
+                    <p>{dietPromise(profile.diet, profile.allergens)}</p>
                   </div>
                 )}
 

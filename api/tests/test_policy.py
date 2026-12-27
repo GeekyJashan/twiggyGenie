@@ -781,3 +781,80 @@ class TestOrderHistoryIsReachable:
 
         gate = needs_clarification(text, cart_is_empty=True, has_prior_context=False)
         assert gate.should_ask
+
+
+class TestModelProvider:
+    """The same Claude models, served from Anthropic or from Bedrock.
+
+    Eval runs go through Bedrock so a 40-intent sweep does not spend
+    first-party credit. Switching must change *where the tokens are billed*
+    and nothing else - not the request shape, not the guardrails, not the
+    reported model.
+    """
+
+    def test_anthropic_is_the_default(self):
+        from app.config import Settings
+
+        assert Settings().model_provider == "anthropic"
+
+    def test_an_unknown_provider_is_rejected_at_startup(self):
+        """A typo must fail loudly, not silently fall back and bill the
+        wrong account."""
+        import pytest as _pytest
+        from app.config import Settings
+
+        with _pytest.raises(ValueError, match="not supported"):
+            Settings(model_provider="openai")
+
+    def test_model_ids_are_namespaced_only_for_bedrock(self, monkeypatch):
+        from app.agent import provider
+        from app.config import settings
+
+        monkeypatch.setattr(settings, "model_provider", "anthropic")
+        assert provider.model_id("claude-haiku-4-5") == "claude-haiku-4-5"
+
+        monkeypatch.setattr(settings, "model_provider", "bedrock")
+        assert provider.model_id("claude-haiku-4-5") == (
+            "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+        )
+
+    def test_an_unmapped_model_passes_through(self, monkeypatch):
+        """A caller that already knows the full Bedrock id should be able to
+        use it rather than being second-guessed."""
+        from app.agent import provider
+        from app.config import settings
+
+        monkeypatch.setattr(settings, "model_provider", "bedrock")
+        assert provider.model_id("us.anthropic.something-v1:0") == (
+            "us.anthropic.something-v1:0"
+        )
+
+    def test_configured_checks_the_right_credential(self, monkeypatch):
+        from app.agent import provider
+        from app.config import settings
+
+        monkeypatch.setattr(settings, "anthropic_api_key", "sk-ant-x")
+        monkeypatch.setattr(settings, "bedrock_api_key", "")
+
+        monkeypatch.setattr(settings, "model_provider", "anthropic")
+        assert provider.configured()
+        monkeypatch.setattr(settings, "model_provider", "bedrock")
+        assert not provider.configured(), "an Anthropic key must not satisfy Bedrock"
+
+        monkeypatch.setattr(settings, "bedrock_api_key", "bedrock-api-key-x")
+        assert provider.configured()
+
+    def test_request_shape_still_keys_off_the_plain_model_name(self):
+        """build_params derives the request shape from the model generation.
+        Handing it a Bedrock id would silently pick the wrong shape, which is
+        a 400 rather than a graceful degradation."""
+        from app.agent.model_params import build_params
+
+        plain = build_params("claude-haiku-4-5", max_tokens=256)
+        assert plain["thinking"]["type"] == "enabled"
+        assert "output_config" not in plain
+
+    def test_pricing_still_resolves_for_the_plain_name(self):
+        from app.agent.pricing import PRICES
+
+        assert "claude-haiku-4-5" in PRICES

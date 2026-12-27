@@ -558,3 +558,105 @@ class TestToolTraceContract:
         source = inspect.getsource(genie)
         assert '"result": payload,' in source
         assert '_for_model(record["result"])' in source
+
+
+class TestFalseClaims:
+    """A reply may not assert what the world does not show.
+
+    Genie told a user "Cancelled. Your order has been stopped and won't be
+    prepared." having made **zero tool calls**. The order was out for
+    delivery, the side panel said so, and the two disagreed - so the user
+    believed the sentence, because that is the part in their language.
+
+    The prompt forbids it, but only the clarify path carried that rule, and
+    a rule the model can decline to follow is not a guarantee.
+    """
+
+    LIVE = None
+    DONE = None
+
+    def setup_method(self):
+        from app.agent.claims import WorldState
+
+        self.LIVE = WorldState(
+            cart_is_empty=False, has_cancelled_order=False, has_live_order=True
+        )
+        self.DONE = WorldState(
+            cart_is_empty=True, has_cancelled_order=True, has_live_order=False
+        )
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            "Cancelled. Your order has been stopped and won't be prepared.",
+            "Cancelled.",
+            "Your order has been cancelled.",
+            "I've called off the order.",
+        ],
+    )
+    def test_a_cancellation_that_did_not_happen_is_caught(self, reply):
+        from app.agent.claims import false_claim
+
+        out = false_claim(reply, self.LIVE)
+        assert out and "did not actually cancel" in out
+
+    def test_a_cancellation_that_did_happen_is_left_alone(self):
+        from app.agent.claims import false_claim
+
+        assert false_claim("Cancelled. Your order has been stopped.", self.DONE) is None
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            "Shall I cancel it?",
+            "Would you like me to cancel the order?",
+            "Do you want me to clear your cart?",
+            "Mysore Masala Dosa, ₹272. Shall I place it?",
+        ],
+    )
+    def test_an_offer_is_not_a_claim(self, reply):
+        """"Shall I cancel it?" contains "cancel" and asserts nothing. A
+        checker that flags questions would make the agent unusable."""
+        from app.agent.claims import false_claim
+
+        assert false_claim(reply, self.LIVE) is None
+
+    def test_a_cart_that_was_not_cleared_is_caught(self):
+        from app.agent.claims import false_claim
+
+        out = false_claim("I've cleared your cart.", self.LIVE)
+        assert out and "did not actually clear" in out
+
+    def test_an_order_that_was_not_placed_is_caught(self):
+        from app.agent.claims import false_claim
+
+        out = false_claim("Done. Your dosa is on the way.", self.DONE)
+        assert out and "No order was actually placed" in out
+        assert "not been charged" in out
+
+    def test_an_ordinary_reply_is_untouched(self):
+        from app.agent.claims import false_claim
+
+        for reply in (
+            "Mysore Masala Dosa from Sweet Corner 85 — ₹272, here in 22 minutes.",
+            "No biryani restaurants are open in Delhi right now.",
+            "Peanut is on your allergen list.",
+            "",
+        ):
+            assert false_claim(reply, self.LIVE) is None
+
+    def test_the_original_is_kept_not_discarded(self):
+        """The correction must be auditable - a silently swapped reply is
+        its own kind of dishonesty."""
+        from app.agent.genie import TurnResult
+
+        assert hasattr(TurnResult(), "false_claim")
+        assert "false_claim" in TurnResult(reply="x").to_dict()
+
+    def test_the_prompt_says_so_too(self):
+        """Belt as well as braces - the check is the guarantee, but the
+        model should not be trying in the first place."""
+        from app.agent.prompts import SYSTEM_PROMPT
+
+        assert "Never say you did something you did not do" in SYSTEM_PROMPT
+        assert "Saying it is not doing it" in SYSTEM_PROMPT

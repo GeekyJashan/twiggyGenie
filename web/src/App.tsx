@@ -125,6 +125,9 @@ export default function App() {
       } catch {
         /* private mode - fall back to the server default */
       }
+      // The user's own choice wins; otherwise follow the server. If the
+      // server could not be reached, stay undefined so the request omits
+      // the field and the server still decides.
       setThinking(stored === null ? c.genie_thinking : stored === "on");
     });
   }, []);

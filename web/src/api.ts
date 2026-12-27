@@ -132,7 +132,8 @@ export async function getCart(token: string) {
 
 export interface ServerConfig {
   enable_swap: boolean;
-  genie_thinking: boolean;
+  /** `undefined` when the server could not be asked - let it decide. */
+  genie_thinking: boolean | undefined;
 }
 
 /**
@@ -151,13 +152,15 @@ export async function getConfig(): Promise<ServerConfig> {
     const data = await response.json();
     return {
       enable_swap: Boolean(data?.enable_swap),
-      // Unlike swap, this defaults *on* when unknown: thinking is the
-      // current behaviour, and a failed config fetch should not silently
-      // change how the agent answers.
-      genie_thinking: data?.genie_thinking !== false,
+      genie_thinking:
+        typeof data?.genie_thinking === "boolean"
+          ? data.genie_thinking
+          : undefined,
     };
   } catch {
-    return { enable_swap: false, genie_thinking: true };
+    // Unknown, not false. The caller leaves `thinking` unset so the server
+    // picks - guessing here could contradict the deployed default.
+    return { enable_swap: false, genie_thinking: undefined };
   }
 }
 

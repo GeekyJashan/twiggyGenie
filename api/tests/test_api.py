@@ -770,6 +770,86 @@ class TestTokenRevocation:
         assert http.get("/api/auth/me", headers=auth(theirs)).status_code == 200
 
 
+class TestProfileStaysFresh:
+    """Genie is handed the profile instead of calling get_profile.
+
+    That saves a round trip, but it would be a bad trade if the handed-over
+    copy could go stale: a user who adds an allergen and then orders must be
+    protected by the new list, not the one from when the session started.
+
+    The profile is resolved from the bearer token on every request, so each
+    turn reads the row again. These tests exist because "we cached it" is
+    the obvious next optimisation and it would be wrong.
+    """
+
+    def test_an_edit_is_visible_to_the_very_next_turn(self):
+        token, _ = make_user(diet="veg", allergens=["peanut"], budget=500)
+        before = http.get("/api/auth/me", headers=auth(token)).json()
+        assert before["diet"] == "veg" and before["allergens"] == ["peanut"]
+
+        http.patch("/api/auth/me", headers=auth(token),
+                   json={"diet": "jain", "allergens": ["dairy", "soy"],
+                         "budget": 1200}).raise_for_status()
+
+        after = http.get("/api/auth/me", headers=auth(token)).json()
+        assert after["diet"] == "jain"
+        assert sorted(after["allergens"]) == ["dairy", "soy"]
+        assert after["budget_default"] == 1200
+
+    def test_a_newly_added_allergen_is_enforced_immediately(self):
+        """The property that actually matters: the guardrail follows the
+        edit, not the session."""
+        token, _ = make_user(diet="nonveg", allergens=[], budget=2000)
+
+        # Find a dish that carries dairy, and confirm it is addable now.
+        response = http.get("/api/restaurants", headers=auth(token),
+                            params={"limit": 20})
+        response.raise_for_status()
+        target = None
+        for restaurant in response.json()["restaurants"]:
+            for dish in restaurant["dishes"]:
+                if "dairy" in (dish.get("allergens") or []):
+                    target = dish["dish_id"]
+                    break
+            if target:
+                break
+        assert target, "need a dairy dish to test with"
+
+        ok = http.post("/api/cart/items", headers=auth(token),
+                       json={"dish_id": target, "quantity": 1})
+        assert ok.status_code == 200, ok.text
+        http.delete("/api/cart", headers=auth(token),
+                    params={"confirm_discard": "true"}).raise_for_status()
+
+        # Now declare the allergy. The same dish must stop being addable.
+        http.patch("/api/auth/me", headers=auth(token),
+                   json={"allergens": ["dairy"]}).raise_for_status()
+
+        refused = http.post("/api/cart/items", headers=auth(token),
+                            json={"dish_id": target, "quantity": 1})
+        assert refused.status_code == 400, refused.text
+        assert refused.json()["detail"]["error"] == "allergen_blocked"
+
+    def test_get_profile_is_still_offered_to_other_mcp_clients(self):
+        """Genie is told not to call it; it is not removed. An external
+        client has no system prompt and would have no other way to learn the
+        diet it is being held to."""
+        import asyncio  # noqa: PLC0415
+        import sys  # noqa: PLC0415
+        from pathlib import Path  # noqa: PLC0415
+
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evals"))
+        from mcp_client import mcp_session  # noqa: PLC0415
+
+        token, _ = make_user()
+
+        async def names():
+            async with mcp_session(token, BASE_URL) as session:
+                return {t.name for t in (await session.list_tools()).tools}
+
+        assert "get_profile" in asyncio.run(names())
+
+
 def test_health_reports_the_deployed_model():
     """'Which model is actually deployed?' must be answerable without
     credentials for the host's dashboard."""

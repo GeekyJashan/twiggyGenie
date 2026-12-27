@@ -1122,3 +1122,78 @@ class TestSwapIsOptional:
         from app import main
 
         assert '"enable_swap": settings.enable_swap' in inspect.getsource(main)
+
+
+class TestThinkingFlag:
+    """Extended thinking is the largest single term in a turn.
+
+    A reply is ~31 tokens; a turn reports 400-580 output tokens, and the
+    API counts thinking as output. Whether that earns its latency is an
+    open question - every hard decision here is made in code before the
+    model runs, so the model picks a dish from an already-safe list and
+    writes one sentence.
+
+    On by default: turning it off is a trade to be measured, not assumed.
+    """
+
+    def test_on_by_default(self):
+        from app.config import Settings
+
+        assert Settings().genie_thinking is True
+
+    def test_the_setting_reaches_the_request_body(self):
+        """The flag has to change the actual Messages request, not just an
+        attribute nobody reads."""
+        from app.agent.model_params import build_params
+
+        with_it = build_params("claude-haiku-4-5", max_tokens=8192, want_thinking=True)
+        without = build_params("claude-haiku-4-5", max_tokens=8192, want_thinking=False)
+        assert "thinking" in with_it
+        assert "thinking" not in without
+
+    def test_a_per_turn_override_wins_over_the_default(self):
+        from app.agent.genie import Genie
+
+        assert Genie(thinking=False).thinking is False
+        assert Genie(thinking=True).thinking is True
+
+    def test_no_override_uses_the_server_default(self):
+        from app.agent.genie import Genie
+        from app.config import settings
+
+        assert Genie().thinking is settings.genie_thinking
+
+    def test_the_request_schema_accepts_it(self):
+        from app.routers.genie import ChatIn
+
+        assert ChatIn(message="hi").thinking is None
+        assert ChatIn(message="hi", thinking=False).thinking is False
+
+    def test_the_route_passes_it_to_the_agent(self):
+        import inspect
+
+        from app.routers import genie as route
+
+        assert "Genie(thinking=body.thinking)" in inspect.getsource(route)
+
+    def test_health_publishes_the_default(self):
+        import inspect
+
+        from app import main
+
+        assert '"genie_thinking": settings.genie_thinking' in inspect.getsource(main)
+
+    def test_turning_it_off_cannot_weaken_a_guardrail(self):
+        """The reason this is safe to expose to a client at all: thinking
+        changes how well the model chooses, never what it may do."""
+        from app.policy import check_allergens
+        from app.policy.facts import DishFacts, UserProfile
+
+        profile = UserProfile(diet="veg", allergens=frozenset({"peanut"}))
+        dish = DishFacts(
+            id="D1", name="Peanut Chikki", restaurant_id="R1", price=50,
+            veg_type="veg", jain_friendly=False, spice_level=0,
+            allergens=frozenset({"peanut"}),
+        )
+        # No model, no thinking, still refused.
+        assert check_allergens(profile, dish) is not None

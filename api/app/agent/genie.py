@@ -186,6 +186,66 @@ async def _turn_context(user: User) -> tuple[bool, str | None, int]:
     return view.is_empty, confirmation_id, item_count
 
 
+def _profile_block(user: User) -> str:
+    """The user's profile, handed to the model instead of fetched.
+
+    ``get_profile`` was the first tool call on almost every turn, and it cost
+    a full agent iteration to make: one model round trip to decide to call
+    it, one HTTP round trip to answer it, and another to use the answer.
+    Measured against production, the tool alone is ~300ms of server work and
+    the iteration around it is a second or more.
+
+    The server already holds this row - ``_turn_context`` loaded it to read
+    the cart - so sending it in the system prompt removes the round trip
+    entirely, with identical values because both read the same object.
+
+    No guardrail is weakened. Diet and allergens are still enforced below the
+    tool boundary on every call; the model knowing them earlier only means it
+    stops asking for what it is already being held to.
+    """
+    allergens = ", ".join(user.allergens or []) or "none"
+    budget = f"Rs {user.budget_default}" if user.budget_default else "not set"
+    return (
+        "\n\n## This user\n\n"
+        f"- Name: {user.display_name or 'Guest'}\n"
+        f"- City: {user.city}\n"
+        f"- Delivery address: {user.address_line}, {user.city}\n"
+        f"- Diet: {user.diet}\n"
+        f"- Allergens to avoid: {allergens}\n"
+        f"- Usual budget: {budget}\n\n"
+        "These are current, read from their profile this turn. **Do not call "
+        "get_profile** - you already have it, and the call wastes a round "
+        "trip the user waits through."
+    )
+
+
+def _cached(
+    system: str, tools: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Mark the stable prefix of the request as cacheable.
+
+    The agent loop resends the whole system prompt and all 13 tool schemas on
+    every iteration - roughly 4k tokens that never change within a turn.
+    Measured over a 25-intent run the input-to-output ratio was **54:1**, so
+    this prefix is most of the bill and most of the time spent reading the
+    request.
+
+    One breakpoint on the last tool covers everything before it: the system
+    prompt and every schema. The per-turn tail - the profile block, the
+    confirmation id, the conversation - stays uncached, because it differs
+    every time and caching it would only add write cost.
+    """
+    system_blocks = [{"type": "text", "text": system}]
+    if not tools:
+        return system_blocks, tools
+    # Copy, so a marker never leaks into the caller's list and accumulates
+    # across iterations until it exceeds the breakpoint limit.
+    marked = [dict(t) for t in tools]
+    marked[-1]["cache_control"] = {"type": "ephemeral"}
+    return system_blocks, marked
+
+
+
 async def _void_confirmations(user: User) -> None:
     """Retire this user's live confirmations, in their own session.
 
@@ -237,7 +297,7 @@ def _root_cause(exc: BaseException) -> str:
 
 class Genie:
     def __init__(self, base_url: str | None = None, model: str | None = None) -> None:
-        self.base_url = (base_url or settings.public_base_url).rstrip("/")
+        self.base_url = (base_url or settings.agent_mcp_base_url).rstrip("/")
         self.model = model or settings.genie_model
         # The SDK retries overloads, rate limits, 5xx and connection errors
         # with its own backoff. A model call is a read as far as our data is
@@ -383,7 +443,7 @@ class Genie:
         # user has not said which, so the model has to go and ask.
         discard_ok = states_cart_replacement(message) and cart_items == 1
 
-        system = SYSTEM_PROMPT
+        system = SYSTEM_PROMPT + _profile_block(user)
         if confirmation_id:
             # Handed over explicitly rather than hoped for: the model cannot
             # recall an id from a previous turn's tool result, because history
@@ -411,10 +471,11 @@ class Genie:
                 yield {"type": "text", "text": "\n\n"}
                 emitted_text = False
 
+            cached_system, cached_tools = _cached(system, tools)
             async with self._client.messages.stream(
                 model=self._wire_model,
-                system=system,
-                tools=tools,
+                system=cached_system,
+                tools=cached_tools,
                 messages=messages,
                 # Thinking and effort are shaped per model: adaptive thinking
                 # is 4.6+, and output_config.effort errors on Haiku 4.5.
@@ -440,7 +501,9 @@ class Genie:
                 result.messages = messages
                 return
 
-            tool_results = []
+            # Announce every call before running any, so a parallel batch
+            # shows up in the trace as one batch rather than appearing to
+            # happen one after another.
             for block in tool_uses:
                 yield {
                     "type": "tool_call",
@@ -448,9 +511,36 @@ class Genie:
                     "name": block.name,
                     "input": block.input,
                 }
-                record = await self._call_tool(
-                    mcp, block, budget_cap=budget_cap, discard_ok=discard_ok
+
+            # The model sometimes asks for several independent reads in one
+            # turn - a menu and the cart, say. Running them in sequence made
+            # the user wait for the sum of them when they could have waited
+            # for the slowest. Writes stay sequential: two cart mutations in
+            # one batch must apply in the order the model asked for, or the
+            # resulting cart depends on which request happened to return
+            # first.
+            parallel = len(tool_uses) > 1 and all(
+                b.name not in MUTATING_TOOLS for b in tool_uses
+            )
+            if parallel:
+                records = await asyncio.gather(
+                    *(
+                        self._call_tool(
+                            mcp, b, budget_cap=budget_cap, discard_ok=discard_ok
+                        )
+                        for b in tool_uses
+                    )
                 )
+            else:
+                records = [
+                    await self._call_tool(
+                        mcp, b, budget_cap=budget_cap, discard_ok=discard_ok
+                    )
+                    for b in tool_uses
+                ]
+
+            tool_results = []
+            for block, record in zip(tool_uses, records, strict=True):
                 result.tool_calls.append(record)
                 yield {"type": "tool_result", **record}
 

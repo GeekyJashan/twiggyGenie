@@ -330,8 +330,8 @@ def render_markdown(summary: dict[str, Any], scores: list[IntentScore], model: s
 async def main() -> int:
     parser = argparse.ArgumentParser(description="Run the Twiggy Genie evals.")
     parser.add_argument(
-        "--limit", type=int, default=25,
-        help="run the first N intents (default 25, the brief's minimum; 0 = all 40)",
+        "--limit", type=int, default=0,
+        help="run the first N intents (default 0 = all 40; the brief's minimum is 25)",
     )
     parser.add_argument("--ids", type=str, default="", help="comma-separated intent ids")
     parser.add_argument("--concurrency", type=int, default=3)

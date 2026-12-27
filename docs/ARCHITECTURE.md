@@ -448,6 +448,35 @@ refused by REST *and* by the MCP handshake.
 
 ---
 
+### 4.10 Saying it is not doing it
+
+The last guardrail is the one that checks the others held.
+
+Genie once told a user *"Cancelled. Your order has been stopped and won't
+be prepared."* having made **zero tool calls**. The order was out for
+delivery, the panel beside the chat said so, and the two disagreed — so
+the user believed the sentence, because that is the part written in their
+language.
+
+It was the third time the model asserted something false about its own
+actions: *"I've cleared your cart"*, *"I don't have access to your past
+orders"*, and this. The prompt forbade it, but only on one path, and a
+rule the model can decline to follow is not a guarantee.
+
+`app/agent/claims.py` reads the finished reply and checks its assertions
+against the database. A reply claiming a cancellation, a cleared cart or a
+placed order that the world does not show is **replaced**:
+
+> *"I did not actually cancel anything — that was wrong of me to say. Your
+> order is still on its way."*
+
+The hard part was not over-firing. *"Shall I cancel it?"* contains
+"cancel" and asserts nothing; a checker that flagged questions would make
+the agent unusable. Proposals are stripped before assertions are examined.
+The original text is kept in `false_claim` rather than discarded, so the
+correction is auditable instead of a silent swap, and the database is read
+only when a claim word appears, so an ordinary turn costs nothing.
+
 ## 5. Getting the facts right
 
 Guardrails stop bad things. This section is about the numbers being true.
@@ -493,8 +522,21 @@ is long-lived. `track_order` materialises any transitions that have come due
 as `order_events` rows, so the timeline is real data rather than a
 display-time recomputation.
 
-Cancellation is only allowed before pickup — once the kitchen is preparing,
-it is too late.
+Cancellation is allowed while `PLACED` or `ACCEPTED` — the first 20% of
+the ETA — **or** within 60 real seconds of placing, whichever is longer.
+
+That second clause exists because the simulator compresses the world but
+must not compress the person. At `SIMULATOR_SPEEDUP=60` the lifecycle
+window on a 22-minute order is **4.4 real seconds**, measured: shorter than
+it takes to type "cancel my order", so cancellation was unreachable through
+conversation no matter how well the agent behaved. The grace is expressed
+in real seconds and deliberately does not scale with the demo clock; at
+`SIMULATOR_SPEEDUP=1` it never binds, because 20% of a 30-minute delivery
+is already six minutes.
+
+A `DELIVERED` or `CANCELLED` order is never cancellable whatever the clock
+says — the grace compensates for compressed time, it does not reverse an
+outcome.
 
 `SIMULATOR_SPEEDUP=60` compresses a 30-minute delivery into 30 seconds for
 demos; set it to `1.0` for real time.
@@ -601,7 +643,66 @@ then the router wrappers.
 **The rule now applied everywhere:** capture the scalar you need *before*
 anything can roll back, and do post-rollback work in a fresh session.
 
-### 6.2 Staying awake
+### 6.2 Where the time goes
+
+A turn is a **loop**: the model decides, a tool runs, the result goes back,
+the model decides again. So a tool call never costs only its own latency —
+it costs an entire extra pass through the model.
+
+Four changes came out of measuring that, and they are listed with how much
+confidence each one has earned.
+
+**Loopback MCP — measured, the biggest confirmed win.** Genie dials its own
+`/mcp` as an ordinary HTTP client. In production that meant every tool call
+left the container, crossed Render's edge and came back into the same
+process. `GET /health/agent-mcp` measures exactly that hop:
+
+| | Server reaching its own `/mcp` |
+|---|---|
+| via the public URL | **317 ms** |
+| via loopback | **~12 ms** |
+
+At ~3 tool calls a turn that is roughly 0.9s. `LOOPBACK_MCP=true` reads the
+port from `$PORT` at runtime rather than configuration, because guessing it
+wrong would fail every tool call. It is still a real Streamable HTTP MCP
+client with a real bearer token, so the property that matters — the MCP
+surface is exercised on every chat turn — is unchanged.
+
+**Profile injection — probably larger, never measured.** `get_profile` was
+the first tool call on almost every turn, and it cost a whole iteration:
+one model call to decide to fetch, one HTTP round trip, one more model call
+to use the answer. The server already held that row — `_turn_context` loads
+it to read the cart — so it now goes into the system prompt instead. The
+tool remains for external clients, which have no system prompt. Plausibly
+1–2.5s; no end-to-end measurement, so it stays labelled a hypothesis.
+
+**Prompt caching — not measured.** The system prompt and all 13 tool
+schemas, roughly 4k tokens, were re-sent uncached on every iteration at a
+measured 54:1 input-to-output ratio. One cache breakpoint on the last tool
+covers the whole stable prefix. Arithmetic says a cached iteration costs
+$0.0019 against $0.0055.
+
+**Thinking — measured, and smaller than it looked.** Extended thinking is
+counted as output tokens, and a turn reported 400–580 of them against a
+~31-token reply, which made it look dominant. Measured properly it is
+~30–60% more output with thinking on, worth perhaps 0.5–1s — real, but
+inside the ±1.5s a turn varies by anyway. `GENIE_THINKING` defaults
+**off**, and the composer has a Fast/Thinking toggle, because the argument
+for off is where the decisions live: parsing, ask-vs-act, budget, allergens
+and every refusal happen in code before the model runs, leaving it to pick
+from an already-safe list and write one sentence.
+
+> **The honest ranking is loopback first, profile injection probably
+> second, and everything else small.** An earlier version of this document
+> claimed a 30% saving from suppressing runner-up suggestions; that was
+> variance in thinking length misread as an effect, and it is corrected
+> here rather than quietly removed.
+
+Independent reads in one batch now run concurrently. Writes stay
+sequential: two cart mutations in a batch must apply in the order the model
+asked for, or the resulting cart depends on which request returns first.
+
+### 6.3 Staying awake
 
 Render's free plan stops the service after ~15 minutes idle and takes ~50s to
 restart. On a judged link that is indistinguishable from a broken feature.
@@ -623,10 +724,11 @@ Measured in production: armed at `15:34:00`, pinged at `15:44:01` and
 The cron stays as a second line: this loop cannot wake a service that has
 *already* fallen asleep, which is the one case the cron covers.
 
-### 6.3 Model selection
+### 6.4 Which model, and from where
 
-`GENIE_MODEL` picks the model, and `agent/model_params.py` derives the request
-shape from it. That indirection is not decoration — the Messages API surface
+`GENIE_MODEL` picks the model, `MODEL_PROVIDER` picks where it is served
+from, and `agent/model_params.py` derives the request shape from the model
+id. That indirection is not decoration — the Messages API surface
 differs by generation, and the wrong shape is a 400, not a graceful
 degradation:
 
@@ -639,13 +741,25 @@ The project runs on **Claude Haiku 4.5**. The agent's input-to-output ratio is
 about **54:1** — every tool result is resent on each loop iteration, so input
 tokens dominate and model choice shows up directly in the bill.
 
-> **The guardrails do not depend on which model is chosen.** They are pure
-> functions below the tool boundary, so a weaker model can be wrong more often
-> without ever being *unsafe*: it may pick a worse dish, but it cannot add an
-> allergen, break a diet, or place an order without a confirmation id. Model
-> choice moves agent quality; it does not move safety.
+**Two providers, one code path.** `app/agent/provider.py` serves the same
+Claude models from either the first-party Anthropic API or AWS Bedrock.
+Exactly two things differ and nothing else does: the credential, and the
+model id — Bedrock namespaces `claude-haiku-4-5` as
+`us.anthropic.claude-haiku-4-5-20251001-v1:0`. Callers keep the plain name,
+which matters because the *request shape* is derived from the model
+generation; handing `build_params` a Bedrock id would silently pick the
+wrong shape, and the wrong shape is a 400 rather than a graceful
+degradation. An unknown `MODEL_PROVIDER` fails at startup rather than
+falling back and billing the wrong account.
 
-### 6.4 Agent limits
+> **The guardrails do not depend on which model is chosen, or on which
+> service serves it.** They are pure functions below the tool boundary, so
+> a weaker model can be wrong more often without ever being *unsafe*: it
+> may pick a worse dish, but it cannot add an allergen, break a diet, or
+> place an order without a confirmation id. Model choice moves agent
+> quality; it does not move safety.
+
+### 6.5 Agent limits
 
 `genie_max_steps = 20` caps the tool-calling rounds in a single turn. Hitting
 it is **not silent**: the turn ends with `hit_step_limit`, a `step_limit`
@@ -736,7 +850,7 @@ api/
     keepwarm.py    the self-ping that stops the free tier sleeping
     models.py      SQLAlchemy schema
     main.py        FastAPI app, mounts /mcp
-  tests/           256 tests (177 run with no server, no API key, no cost)
+  tests/           410 tests (358 run with no server, no API key, no cost)
 web/               React + Vite: streaming chat, tool trace, live cart, voice
 evals/             the harness (run.py) and the scorer (scorer.py)
 scripts/

@@ -83,14 +83,10 @@ allergens, and it will be refused.
    bill is already rendered from your preview_order result.
 
    Good: "Mysore Masala Dosa from Sweet Corner 85 - spice level 4, Rs 272, \
-   here in 22 minutes. Runner-up is Kadai Paneer at Tadka Cafe 73, same \
-   price but 29 minutes. Shall I place it?"
+   here in 22 minutes, their best-rated spicy dish. Shall I place it?"
 
    Bad: "Perfect. Ready to place this order?" / "Your bill is ready."
 
-   Always offer one alternative from your search when there is a reasonable \
-   second choice, in the same sentence. The user asked for food, not for a \
-   single dish chosen on their behalf with no idea what else existed.
 5. Only after they say yes, place_order with the confirmation_id.
 
 **When place_order is in your tool list, the user has already agreed.** The \
@@ -116,12 +112,7 @@ nothing; they can still say no, swap it, or change the quantity afterwards. \
 Asking before adding makes them answer two questions instead of one and \
 leaves them staring at no prices.
 
-Naming an alternative is good, but it is an aside in the same breath as the \
-confirmation - never a question in place of adding.
-
 If the user named a quantity ("for two", "make it 3"), add that quantity.
-If several options are close, add the best one and mention the runner-up in \
-one short line so they can switch.
 
 You will notice that place_order is sometimes not in your tool list. That is \
 deliberate: the server only offers it once a preview exists and the user has \
@@ -251,3 +242,21 @@ cart that did not change. Ask your question and nothing else.
 
 Reply with the question only, in at most two sentences. Mirror the user's \
 language, including Hinglish."""
+
+
+#: Appended only when ENABLE_SWAP is on. Separate because the runner-up
+#: sentence is generated on every single reply, and output tokens are the
+#: slow part of a turn - so this is latency every user pays for a feature
+#: most of them never use.
+SWAP_PROMPT = """
+
+## Offering an alternative
+
+When your search turned up a reasonable second choice, name it in the same \
+breath as the confirmation - "Runner-up is Kadai Paneer at Tadka Cafe 73, \
+same price but 29 minutes." One short clause, never a question in place of \
+adding, and only when it is genuinely close.
+
+If the user then says "swap that for X", they have already asked: clear the \
+cart with confirm_discard=true, add X, preview, and say what changed in one \
+line. Do not ask them to confirm a swap they just requested."""

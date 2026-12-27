@@ -40,6 +40,14 @@ class Settings(BaseSettings):
     #: listening in the same process. The port is read from $PORT at runtime
     #: rather than configured, because guessing it wrong would fail every
     #: tool call.
+    # Offer a runner-up dish on every reply, and let a swap chip replace the
+    # cart in one step. Off by default because it is not free: the runner-up
+    # sentence is generated on *every* turn, and output tokens are produced
+    # serially, so it is latency the user waits through whether or not they
+    # ever swap. Kept behind a flag rather than deleted - the behaviour is
+    # good, the default is not.
+    enable_swap: bool = False
+
     loopback_mcp: bool = False
     #: Explicit override, mainly for tests that run the API on a known port.
     internal_base_url: str = ""

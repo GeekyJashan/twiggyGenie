@@ -189,6 +189,9 @@ async def health() -> dict:
         # Visible so "is the instance being kept awake?" is answerable from
         # the live link rather than from a workflow log.
         "keep_warm_seconds": settings.keep_warm_seconds,
+        # The web app reads this to decide whether to draw swap chips,
+        # so the server stays the single source of truth for the flag.
+        "enable_swap": settings.enable_swap,
     }
 
 

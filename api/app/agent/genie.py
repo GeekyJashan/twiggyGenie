@@ -39,7 +39,7 @@ from app.agent.gating import (
 from app.agent import provider
 from app.agent.model_params import build_params
 from app.agent.pricing import Usage
-from app.agent.prompts import CLARIFY_SYSTEM_PROMPT, SYSTEM_PROMPT
+from app.agent.prompts import CLARIFY_SYSTEM_PROMPT, SWAP_PROMPT, SYSTEM_PROMPT
 from app.commerce import cart as cart_service
 from app.commerce import orders as order_service
 from app.config import settings
@@ -512,9 +512,16 @@ class Genie:
         # "Swap that for X" is consent to lose what is in the cart - but only
         # while "that" can mean one thing. With two lines in the cart the
         # user has not said which, so the model has to go and ask.
-        discard_ok = states_cart_replacement(message) and cart_items == 1
+        discard_ok = (
+            settings.enable_swap
+            and states_cart_replacement(message)
+            and cart_items == 1
+        )
 
-        system = SYSTEM_PROMPT + _profile_block(user, conflict, ambiguous)
+        system = SYSTEM_PROMPT
+        if settings.enable_swap:
+            system += SWAP_PROMPT
+        system += _profile_block(user, conflict, ambiguous)
         if confirmation_id:
             # Handed over explicitly rather than hoped for: the model cannot
             # recall an id from a previous turn's tool result, because history

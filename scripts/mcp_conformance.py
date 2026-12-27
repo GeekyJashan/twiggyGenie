@@ -260,6 +260,38 @@ async def allergen_guardrail() -> None:
         check("the refusal left the cart empty", cart["item_count"] == 0)
 
 
+async def cancel_guardrail() -> None:
+    """Cancelling an order needs the user's agreement, like clearing a cart.
+
+    Stricter than the cart rule: a cart loses a choice, a cancellation
+    reverses a committed transaction and cannot be undone.
+    """
+    print("\n## Cancelling needs consent")
+    token = await create_eval_token(
+        {"diet": "nonveg", "allergens": [], "city": "Bengaluru", "budget": 5000}, BASE)
+    async with mcp_session(token, BASE) as s:
+        dish = await _first_dish(s)
+        await s.call_tool("add_to_cart", {"dish_id": dish, "quantity": 1})
+        _, preview = tool_result(await s.call_tool("preview_order", {}))
+        _, placed = tool_result(await s.call_tool(
+            "place_order", {"confirmation_id": preview["confirmation_id"]}))
+        order_id = placed["order_id"]
+
+        is_error, message = tool_result(await s.call_tool(
+            "cancel_order", {"order_id": order_id}))
+        check("cancel_order refuses without a stated yes", is_error, str(message)[:80])
+
+        _, still = tool_result(await s.call_tool("track_order", {"order_id": order_id}))
+        check("the order survived the refusal", still["status"] != "CANCELLED",
+              still["status"])
+
+        is_error, done = tool_result(await s.call_tool(
+            "cancel_order", {"order_id": order_id, "confirm_cancel": True}))
+        check("cancel_order works once consent is stated",
+              not is_error and done["status"] == "CANCELLED",
+              str(done)[:80] if is_error else "")
+
+
 async def cart_discard_guardrail() -> None:
     print("\n## Destructive action needs consent")
     token = await create_eval_token(
@@ -288,6 +320,7 @@ async def main() -> int:
     await isolation()
     await allergen_guardrail()
     await cart_discard_guardrail()
+    await cancel_guardrail()
 
     print(f"\n{len(PASSED)} passed, {len(FAILED)} failed")
     if FAILED:

@@ -340,7 +340,32 @@ The web app passes `confirm_discard=true` from its "New chat" button. That is
 honest rather than a loophole: a person pressing the button *is* the consent.
 Genie has no such shortcut.
 
-### 4.6 A confirmation must follow intent, not just the cart
+### 4.6 Cancelling always needs a yes
+
+The same shape as the cart rule, one notch stricter. `cancel_order` is
+refused unless the caller passes `confirm_cancel=true`, on **both** doors.
+
+Clearing a cart loses a choice. Cancelling reverses a committed
+transaction — the restaurant was told, the money was taken, and there is
+no undo. So where the cart rule exempts *"swap that for X"* (naming both
+halves is the asking), cancellation has **no exception**: *"cancel my
+order"* starts the conversation, it does not finish it. The agent has to
+say which order and what it cost, hear yes, and call again.
+
+Two details worth the trouble:
+
+- **Enforced in the service, not the routers**, so REST and MCP cannot
+  drift apart — and so it runs *after* the ownership lookup. Asked about a
+  stranger's order id the answer must stay "no such order"; "please
+  confirm" would tell them the id exists. A test asserts that ordering.
+- **An already-cancelled order is still idempotent.** There is nothing left
+  to consent to, so a repeat returns the order rather than an error.
+
+The web app sends `confirm_cancel=true` from its Cancel button, for the
+same reason "New chat" sends `confirm_discard`: a person pressing a button
+labelled Cancel *is* the agreement.
+
+### 4.7 A confirmation must follow intent, not just the cart
 
 Related, and subtler. Consider:
 
@@ -359,7 +384,7 @@ So a refused cart mutation retires every live confirmation
 (`void_confirmations`). The cost is one extra `preview_order` on the next
 turn. The alternative is occasionally ordering the wrong food.
 
-### 4.7 Ask vs. act
+### 4.8 Ask vs. act
 
 Decided in `gating.py` **before the model runs**, because "asks one clarifying
 question when the request is ambiguous" is a requirement, and a model talked
@@ -398,7 +423,7 @@ cannot quietly become an action.
 > fixed and covered by tests. When something goes wrong with Genie, this is
 > the first place to look.
 
-### 4.8 Tokens that can actually be revoked
+### 4.9 Tokens that can actually be revoked
 
 Bearer tokens are 256-bit random strings, stored **only as SHA-256 hashes**,
 with a 30-day expiry. They are opaque rather than JWTs for one stated reason:
@@ -641,7 +666,7 @@ or an unbounded loop.
 | `clear_cart` | | ✓ | ✓ |
 | `preview_order` | | | ✗ *mints a fresh id* |
 | `place_order` | | | ✓ *the id is single-use* |
-| `cancel_order` | | ✓ | ✓ |
+| `cancel_order` | | ✓ *needs confirm_cancel* | ✓ |
 
 Every tool declares typed input **and** output schemas plus MCP annotations.
 `openWorldHint` is `false` throughout: one closed catalogue, nothing reaches
@@ -715,7 +740,7 @@ api/
 web/               React + Vite: streaming chat, tool trace, live cart, voice
 evals/             the harness (run.py) and the scorer (scorer.py)
 scripts/
-  mcp_conformance.py   33 protocol checks against any deployment
+  mcp_conformance.py   36 protocol checks against any deployment
 data/              the provided dataset
 ```
 

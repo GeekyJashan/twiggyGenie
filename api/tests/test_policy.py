@@ -1288,3 +1288,69 @@ class TestCancellationGrace:
 
         source = inspect.getsource(orders)
         assert '"cancellable": is_cancellable(order),' in source
+
+
+class TestCancelNeedsConsent:
+    """Cancelling always needs the user's yes, with no exception.
+
+    Stricter than the cart rule next door, and deliberately. Clearing a
+    cart loses a choice; cancelling reverses a committed transaction - the
+    restaurant was told, the money was taken, and there is no undo.
+
+    The cart rule exempts "swap that for X", because naming both halves is
+    the asking. Cancellation has no equivalent: "cancel my order" starts
+    the conversation, it does not finish it.
+    """
+
+    def test_no_consent_is_refused(self):
+        from app.policy import check_cancel_ack
+
+        v = check_cancel_ack("ord_abc", False)
+        assert v is not None
+        assert v.code == "cancel_unacknowledged"
+        assert "ord_abc" in v.message
+
+    def test_consent_lets_it_through(self):
+        from app.policy import check_cancel_ack
+
+        assert check_cancel_ack("ord_abc", True) is None
+
+    def test_there_is_no_already_asked_exception(self):
+        """The cart rule has one; this must not inherit it by accident."""
+        import inspect
+
+        from app.agent import genie
+
+        source = inspect.getsource(genie)
+        assert "confirm_cancel" not in source, (
+            "the agent must not set confirm_cancel from its own reading of "
+            "the request - the user has to say yes"
+        )
+
+    def test_one_enforcement_point_both_doors(self):
+        """Enforced in the service, so REST and MCP cannot drift apart."""
+        import inspect
+
+        from app import mcp_server
+        from app.commerce import orders as service
+        from app.routers import orders as rest
+
+        assert "check_cancel_ack(order_id, confirm_cancel)" in inspect.getsource(service)
+        assert "confirm_cancel=confirm_cancel" in inspect.getsource(rest)
+        assert "confirm_cancel=confirm_cancel" in inspect.getsource(mcp_server)
+
+    def test_ownership_is_checked_before_consent(self):
+        """Asked about a stranger's order id the answer must stay "no such
+        order". "Please confirm" would tell them the id exists."""
+        import inspect
+
+        from app.commerce import orders as service
+
+        source = inspect.getsource(service.cancel)
+        assert source.index("get_for_user") < source.index("check_cancel_ack")
+
+    def test_the_prompt_tells_the_agent_to_ask(self):
+        from app.agent.prompts import SYSTEM_PROMPT
+
+        assert "Cancelling always needs a yes first" in SYSTEM_PROMPT
+        assert "confirm_cancel=true" in SYSTEM_PROMPT

@@ -326,7 +326,8 @@ class TestOrderFlow:
             json={"confirmation_id": preview["confirmation_id"]},
         ).json()
 
-        cancelled = http.post(f"/api/orders/{order['order_id']}/cancel", headers=auth(token)
+        cancelled = http.post(f"/api/orders/{order['order_id']}/cancel",
+            params={"confirm_cancel": "true"}, headers=auth(token)
         )
         assert cancelled.status_code == 200
         assert cancelled.json()["status"] == "CANCELLED"
@@ -368,6 +369,7 @@ class TestIsolation:
         )
         assert (
             http.post(f"/api/orders/{order['order_id']}/cancel",
+                      params={"confirm_cancel": "true"},
                 headers=auth(bob),
             ).status_code
             == 404
@@ -565,8 +567,11 @@ class TestIdempotency:
         ).json()
 
         headers = {**auth(token), "Idempotency-Key": "cancel-once"}
-        first = http.post(f"/api/orders/{order['order_id']}/cancel", headers=headers)
-        second = http.post(f"/api/orders/{order['order_id']}/cancel", headers=headers)
+        params = {"confirm_cancel": "true"}
+        first = http.post(f"/api/orders/{order['order_id']}/cancel",
+                          headers=headers, params=params)
+        second = http.post(f"/api/orders/{order['order_id']}/cancel",
+                           headers=headers, params=params)
         assert first.status_code == second.status_code == 200
         assert first.json()["status"] == second.json()["status"] == "CANCELLED"
 
@@ -613,7 +618,8 @@ class TestPreferences:
         token, _ = make_user(city="Pune")
         dish = first_dish(token)
         order = self._place(token, dish["dish_id"])
-        http.post(f"/api/orders/{order['order_id']}/cancel", headers=auth(token))
+        http.post(f"/api/orders/{order['order_id']}/cancel", headers=auth(token),
+                  params={"confirm_cancel": "true"})
 
         prefs = http.get("/api/orders/preferences/summary", headers=auth(token)).json()
         assert prefs["order_count"] == 0
@@ -914,3 +920,36 @@ class TestConfirmationFollowsIntent:
         again = http.post("/api/orders", headers=auth(token),
                           json={"confirmation_id": confirmation})
         assert again.status_code == 400, again.text
+
+
+class TestCancelConsentOverRest:
+    """The same rule on the REST door the web app uses."""
+
+    def _place(self):
+        token, _ = make_user(city="Bengaluru", budget=5000)
+        dish = first_dish(token)
+        http.post("/api/cart/items", headers=auth(token),
+                  json={"dish_id": dish["dish_id"], "quantity": 1}).raise_for_status()
+        preview = http.post("/api/orders/preview", headers=auth(token), json={})
+        preview.raise_for_status()
+        placed = http.post("/api/orders", headers=auth(token),
+                           json={"confirmation_id": preview.json()["confirmation_id"]})
+        placed.raise_for_status()
+        return token, placed.json()["order_id"]
+
+    def test_cancelling_without_consent_is_refused(self):
+        token, order_id = self._place()
+        # Deliberately no confirm_cancel - that is the thing under test.
+        refused = http.post(f"/api/orders/{order_id}/cancel", headers=auth(token))
+        assert refused.status_code == 400, refused.text
+        assert refused.json()["detail"]["error"] == "cancel_unacknowledged"
+
+        still = http.get(f"/api/orders/{order_id}", headers=auth(token)).json()
+        assert still["status"] != "CANCELLED"
+
+    def test_cancelling_with_consent_works(self):
+        token, order_id = self._place()
+        done = http.post(f"/api/orders/{order_id}/cancel", headers=auth(token),
+                         params={"confirm_cancel": "true"})
+        done.raise_for_status()
+        assert done.json()["status"] == "CANCELLED"

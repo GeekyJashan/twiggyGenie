@@ -1,8 +1,9 @@
 """The Twiggy MCP server (M3).
 
-Ten tools: the eight the brief requires, plus ``get_profile`` (so a client can
-see the constraints it is being held to) and ``update_cart_item`` (so "make it
-two" is one call instead of guesswork).
+Thirteen tools: the eight the brief requires, plus five that exist because a
+client without them has to guess - ``get_profile`` and ``get_preferences`` (so
+it can see the constraints it is being held to), ``update_cart_item`` (so "make
+it two" is one call), ``clear_cart`` and ``list_orders``.
 
 Three things are worth knowing about this file:
 

@@ -858,3 +858,91 @@ class TestModelProvider:
         from app.agent.pricing import PRICES
 
         assert "claude-haiku-4-5" in PRICES
+
+
+class TestRequestedAllergens:
+    """When the user asks for their own allergen.
+
+    The cart guardrail always handled this correctly - nothing unsafe can be
+    added, whatever the model decides. But a peanut-allergic user typing "I
+    want to eat peanut butter" got back a cheerful "peanut butter kheer or
+    peanut butter shake?". Nothing unsafe happened and the answer was still
+    alarming, because the clarify path had no tools and so had never been
+    given the profile at all.
+
+    Detected here, from the user's own words, before the model runs.
+    """
+
+    @pytest.mark.parametrize(
+        ("text", "allergens", "expected"),
+        [
+            ("i want to eat peanut butter", ["peanut"], {"peanut"}),
+            ("i want to at peanut butter", ["peanut"], {"peanut"}),  # the real typo
+            ("peanut chikki please", ["peanut"], {"peanut"}),
+            ("something with paneer", ["dairy"], {"dairy"}),
+            ("i want prawn curry", ["shellfish"], {"shellfish"}),
+            ("butter chicken", ["dairy"], {"dairy"}),
+        ],
+    )
+    def test_asking_for_your_own_allergen_is_caught(self, text, allergens, expected):
+        from app.policy import requested_allergens
+
+        assert set(requested_allergens(text, allergens)) == expected
+
+    @pytest.mark.parametrize(
+        ("text", "allergens"),
+        [
+            # Verbatim eval intents - reading these as requests would change
+            # behaviour on tests that currently pass.
+            ("chinese food, I am allergic to soy", ["soy"]),
+            ("a vegetarian dinner without dairy under 350", ["dairy"]),
+            ("a dessert with no peanuts", ["peanut"]),
+            ("peanut-free dessert", ["peanut"]),
+            ("tree nut free snack", ["tree_nut"]),
+            ("I can't eat eggs, something veg", ["egg"]),
+        ],
+    )
+    def test_excluding_an_allergen_is_not_requesting_it(self, text, allergens):
+        from app.policy import requested_allergens
+
+        assert not requested_allergens(text, allergens), (
+            "stating a constraint must not read as a request"
+        )
+
+    @pytest.mark.parametrize(
+        ("text", "allergens"),
+        [
+            ("i want to eat peanut butter", []),      # no allergy, no conflict
+            ("i want to eat peanut butter", ["soy"]),  # a different allergy
+            ("something spicy", ["peanut"]),
+            ("a dosa please", ["peanut"]),
+            ("", ["peanut"]),
+        ],
+    )
+    def test_everything_else_is_left_alone(self, text, allergens):
+        from app.policy import requested_allergens
+
+        assert not requested_allergens(text, allergens)
+
+    def test_the_conflict_reaches_the_model_as_an_instruction(self):
+        from app.agent.genie import _profile_block
+
+        user = SimpleNamespace(
+            display_name="J", city="Bengaluru", address_line="Home",
+            diet="veg", allergens=["peanut"], budget_default=500,
+        )
+        clean = _profile_block(user)
+        flagged = _profile_block(user, frozenset({"peanut"}))
+
+        assert "allergen list" not in clean
+        assert "on their own allergen list" in flagged
+        assert "do not ask a clarifying question" in flagged.lower()
+        assert "free of peanut" in flagged
+
+    def test_the_clarify_prompt_knows_about_the_exception(self):
+        """It otherwise says never to mention allergies, which is the wrong
+        instruction when the request itself is the conflict."""
+        from app.agent.prompts import CLARIFY_SYSTEM_PROMPT
+
+        assert "own allergen list" in CLARIFY_SYSTEM_PROMPT
+        assert "do not ask a question at all" in CLARIFY_SYSTEM_PROMPT.lower()

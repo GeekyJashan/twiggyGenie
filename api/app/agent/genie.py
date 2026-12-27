@@ -45,6 +45,7 @@ from app.commerce import orders as order_service
 from app.config import settings
 from app.db import SessionLocal
 from app.models import User
+from app.policy import requested_allergens
 from app.retry import with_retries
 
 #: Never offered to the model until the user has actually agreed.
@@ -186,7 +187,7 @@ async def _turn_context(user: User) -> tuple[bool, str | None, int]:
     return view.is_empty, confirmation_id, item_count
 
 
-def _profile_block(user: User) -> str:
+def _profile_block(user: User, conflict: frozenset[str] = frozenset()) -> str:
     """The user's profile, handed to the model instead of fetched.
 
     ``get_profile`` was the first tool call on almost every turn, and it cost
@@ -205,6 +206,16 @@ def _profile_block(user: User) -> str:
     """
     allergens = ", ".join(user.allergens or []) or "none"
     budget = f"Rs {user.budget_default}" if user.budget_default else "not set"
+    clash = ""
+    if conflict:
+        named = ", ".join(sorted(conflict))
+        clash = (
+            f"\n\n**They have just asked for {named}, which is on their own "
+            f"allergen list.** Say so plainly in your first sentence - they "
+            f"may have forgotten, or be ordering for someone else. Do not ask "
+            f"a clarifying question about it, and do not offer it in any "
+            f"form. Offer the closest thing that is free of {named}."
+        )
     return (
         "\n\n## This user\n\n"
         f"- Name: {user.display_name or 'Guest'}\n"
@@ -215,7 +226,7 @@ def _profile_block(user: User) -> str:
         f"- Usual budget: {budget}\n\n"
         "These are current, read from their profile this turn. **Do not call "
         "get_profile** - you already have it, and the call wastes a round "
-        "trip the user waits through."
+        "trip the user waits through." + clash
     )
 
 
@@ -349,6 +360,10 @@ class Genie:
         cart_is_empty, confirmation_id, cart_items = await _turn_context(user)
         affirmed = is_affirmation(message)
 
+        # Did they just ask for one of their own allergens? Read from their
+        # words in code, so neither path can answer as though they had not.
+        allergen_clash = requested_allergens(message, user.allergens or [])
+
         # Gate 1: ask or act?
         gate = needs_clarification(
             message,
@@ -370,7 +385,9 @@ class Genie:
 
         if gate.should_ask:
             result.asked_clarifying_question = True
-            async for event in self._ask_one_question(message, history, result):
+            async for event in self._ask_one_question(
+                message, history, result, user=user, conflict=allergen_clash
+            ):
                 yield event
             result.latency_ms = int((time.perf_counter() - started) * 1000)
             yield {"type": "done", "result": result}
@@ -408,6 +425,7 @@ class Genie:
                             message=message,
                             result=result,
                             user=user,
+                            conflict=allergen_clash,
                             confirmation_id=(
                                 confirmation_id if allow_place_order else None
                             ),
@@ -431,6 +449,7 @@ class Genie:
         message: str,
         result: TurnResult,
         user: User,
+        conflict: frozenset[str] = frozenset(),
         confirmation_id: str | None = None,
         cart_items: int = 0,
     ) -> AsyncIterator[dict[str, Any]]:
@@ -443,7 +462,7 @@ class Genie:
         # user has not said which, so the model has to go and ask.
         discard_ok = states_cart_replacement(message) and cart_items == 1
 
-        system = SYSTEM_PROMPT + _profile_block(user)
+        system = SYSTEM_PROMPT + _profile_block(user, conflict)
         if confirmation_id:
             # Handed over explicitly rather than hoped for: the model cannot
             # recall an id from a previous turn's tool result, because history
@@ -691,9 +710,18 @@ class Genie:
         message: str,
         history: list[dict[str, Any]],
         result: TurnResult,
+        *,
+        user: User,
+        conflict: frozenset[str] = frozenset(),
     ) -> AsyncIterator[dict[str, Any]]:
         """Phrase the single clarifying question. No tools are available here,
-        so the turn cannot quietly turn into an action."""
+        so the turn cannot quietly turn into an action.
+
+        It gets the profile too. Without it this path was the one place in
+        the system that did not know the user - it has no tools, so it could
+        never call get_profile either - and it answered "I want to eat
+        peanut butter" from a peanut-allergic user by offering to find
+        peanut butter desserts."""
         if not provider.configured():
             result.reply = (
                 "What are you in the mood for - something light, a biryani, "
@@ -704,7 +732,7 @@ class Genie:
 
         async with self._client.messages.stream(
             model=self._wire_model,
-            system=CLARIFY_SYSTEM_PROMPT,
+            system=CLARIFY_SYSTEM_PROMPT + _profile_block(user, conflict),
             messages=[*history, {"role": "user", "content": message}],
             # One short question; no thinking needed, and no tools are passed
             # so this turn cannot become an action.

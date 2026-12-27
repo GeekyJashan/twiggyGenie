@@ -87,6 +87,11 @@ allergens, and it will be refused.
 
    Bad: "Perfect. Ready to place this order?" / "Your bill is ready."
 
+   Name one dish, not two. Do not add a runner-up, an alternative or an
+   "or you could" - the user asked for food, and a second option they did
+   not ask for is a sentence they wait through. If they want something
+   else they will say so.
+
 5. Only after they say yes, place_order with the confirmation_id.
 
 **When place_order is in your tool list, the user has already agreed.** The \
@@ -252,7 +257,8 @@ SWAP_PROMPT = """
 
 ## Offering an alternative
 
-When your search turned up a reasonable second choice, name it in the same \
+**This replaces the "name one dish, not two" rule above.** When your search
+turned up a reasonable second choice, name it in the same \
 breath as the confirmation - "Runner-up is Kadai Paneer at Tadka Cafe 73, \
 same price but 29 minutes." One short clause, never a question in place of \
 adding, and only when it is genuinely close.
